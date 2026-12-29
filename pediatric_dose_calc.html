@@ -1,0 +1,1849 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>คำนวณขนาดยาเด็ก — Pediatric Dose Calc</title>
+  <style>
+    :root {
+      --accent: #0f766e;
+      --accent-dark: #115e59;
+      --accent-soft: #ccfbf1;
+      --accent-tint: #f0fdfa;
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --text: #0f172a;
+      --muted: #64748b;
+      --border: #e2e8f0;
+      --warn-bg: #fff7ed;
+      --warn-border: #fdba74;
+      --warn-text: #9a3412;
+      --danger-bg: #fef2f2;
+      --danger-border: #fca5a5;
+      --danger-text: #991b1b;
+      --ok-bg: #ecfdf5;
+      --ok-border: #6ee7b7;
+      --ok-text: #065f46;
+      --radius: 14px;
+      --font-scale: 1;
+    }
+
+    body[data-theme="blue"] {
+      --accent: #1d4ed8;
+      --accent-dark: #1e40af;
+      --accent-soft: #dbeafe;
+      --accent-tint: #eff6ff;
+    }
+
+    body[data-theme="indigo"] {
+      --accent: #4338ca;
+      --accent-dark: #3730a3;
+      --accent-soft: #e0e7ff;
+      --accent-tint: #eef2ff;
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", "Noto Sans Thai", "Sarabun", sans-serif;
+      font-size: calc(15.5px * var(--font-scale));
+      line-height: 1.4;
+    }
+
+    .app {
+      max-width: 640px;
+      margin: 0 auto;
+      min-height: 100vh;
+      padding: max(8px, env(safe-area-inset-top)) 10px max(20px, env(safe-area-inset-bottom));
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+
+    .header {
+      background: var(--accent);
+      color: #fff;
+      border-radius: var(--radius);
+      padding: 10px 12px 9px;
+      box-shadow: 0 6px 16px -12px rgba(15, 23, 42, 0.45);
+    }
+
+    .header-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+
+    .brand { display: flex; align-items: center; gap: 9px; }
+
+    .brand-icon {
+      width: 32px;
+      height: 32px;
+      border-radius: 10px;
+      background: rgba(255, 255, 255, 0.18);
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .brand h1 { margin: 0; font-size: 1rem; font-weight: 700; letter-spacing: -0.01em; }
+    .brand p { margin: 0; font-size: 0.69rem; opacity: 0.9; }
+
+    .badge-safe {
+      background: rgba(255, 255, 255, 0.18);
+      border: 1px solid rgba(255, 255, 255, 0.28);
+      color: #fff;
+      font-size: 0.66rem;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 999px;
+      white-space: nowrap;
+    }
+
+    .tabs {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 4px;
+      background: rgba(255, 255, 255, 0.16);
+      padding: 3px;
+      border-radius: 10px;
+      margin-top: 8px;
+    }
+
+    .tab-btn {
+      border: 0;
+      background: transparent;
+      color: rgba(255, 255, 255, 0.92);
+      font-size: 0.82rem;
+      font-weight: 600;
+      padding: 6px 8px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all 0.15s ease;
+    }
+
+    .tab-btn.active {
+      background: #fff;
+      color: var(--accent-dark);
+      box-shadow: 0 2px 5px rgba(0, 0, 0, 0.12);
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 10px 11px;
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    }
+
+    .card-title-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 7px;
+      gap: 6px;
+    }
+
+    .card-title { margin: 0; font-size: 0.88rem; font-weight: 700; color: var(--text); }
+
+    .btn-ghost {
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--muted);
+      font-size: 0.74rem;
+      font-weight: 600;
+      padding: 4px 8px;
+      border-radius: 9px;
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .btn-ghost:active { transform: scale(0.96); }
+    .btn-danger-ghost { color: #b91c1c; border-color: #fecaca; background: #fef2f2; }
+
+    .patient-grid {
+      display: grid;
+      grid-template-columns: 1.1fr 0.95fr 0.85fr;
+      gap: 6px;
+    }
+
+    @media (max-width: 480px) {
+      .patient-grid { grid-template-columns: 1fr 1fr; }
+      .patient-grid .span-m-2 { grid-column: 1 / -1; }
+    }
+
+    .field label {
+      display: block;
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 3px;
+    }
+
+    .input-wrap {
+      display: flex;
+      align-items: center;
+      border: 1.5px solid var(--border);
+      border-radius: 10px;
+      background: #f8fafc;
+      overflow: hidden;
+    }
+
+    .input-wrap:focus-within {
+      border-color: var(--accent);
+      background: #fff;
+      box-shadow: 0 0 0 2px var(--accent-soft);
+    }
+
+    .input-wrap input, .input-wrap select, .input-wrap textarea {
+      width: 100%;
+      border: 0;
+      background: transparent;
+      padding: 7px 8px;
+      font-size: 0.96rem;
+      font-weight: 700;
+      color: var(--text);
+      outline: none;
+      font-family: inherit;
+      font-variant-numeric: tabular-nums;
+      min-width: 0;
+    }
+
+    .input-wrap textarea { font-size: 0.86rem; font-weight: 500; resize: vertical; min-height: 54px; }
+
+    .input-unit { padding: 0 7px 0 2px; font-size: 0.72rem; font-weight: 600; color: var(--muted); white-space: nowrap; }
+
+    .stepper {
+      border: 0;
+      background: transparent;
+      color: var(--accent);
+      font-size: 1.1rem;
+      font-weight: 700;
+      width: 28px;
+      height: 34px;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .age-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+
+    .sex-toggle {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 3px;
+      background: #f1f5f9;
+      padding: 3px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+    }
+
+    .sex-btn {
+      border: 0;
+      background: transparent;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--muted);
+      padding: 5px 6px;
+      border-radius: 7px;
+      cursor: pointer;
+    }
+
+    .sex-btn.active {
+      background: var(--accent);
+      color: #fff;
+    }
+
+    .chip-row { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 6px; }
+
+    .chip {
+      border: 1px solid var(--border);
+      background: #f8fafc;
+      color: #334155;
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 999px;
+      cursor: pointer;
+    }
+
+    .chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+    .bmi-strip {
+      margin-top: 7px;
+      border-radius: 10px;
+      padding: 6px 9px;
+      font-size: 0.74rem;
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px 10px;
+      border: 1px solid var(--border);
+      background: #f8fafc;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .bmi-strip.ok { background: var(--ok-bg); border-color: var(--ok-border); color: var(--ok-text); }
+    .bmi-strip.warn { background: var(--warn-bg); border-color: var(--warn-border); color: var(--warn-text); }
+    .bmi-strip.danger { background: var(--danger-bg); border-color: var(--danger-border); color: var(--danger-text); }
+
+    .bmi-badge {
+      font-weight: 800;
+      font-size: 0.72rem;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(255,255,255,0.75);
+      border: 1px solid currentColor;
+      white-space: nowrap;
+    }
+
+    .drug-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+      gap: 5px;
+    }
+
+    .drug-card {
+      border: 1.5px solid var(--border);
+      background: #fff;
+      border-radius: 10px;
+      padding: 5px 7px;
+      text-align: left;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 1px;
+    }
+
+    .drug-card:active { transform: scale(0.97); }
+
+    .drug-card.active {
+      border-color: var(--accent);
+      background: var(--accent-tint);
+      box-shadow: 0 0 0 1.5px var(--accent-soft);
+    }
+
+    .drug-card-name {
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--text);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 3px;
+      line-height: 1.2;
+    }
+
+    .drug-card-str {
+      font-size: 0.63rem;
+      font-weight: 600;
+      color: var(--muted);
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .drug-check {
+      width: 15px;
+      height: 15px;
+      border-radius: 999px;
+      border: 1.5px solid #cbd5e1;
+      display: grid;
+      place-items: center;
+      font-size: 0.62rem;
+      font-weight: 800;
+      color: transparent;
+      flex-shrink: 0;
+    }
+
+    .drug-card.active .drug-check {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+
+    .result-stack { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+
+    .result-summary-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      padding: 0 2px;
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .result-card {
+      border: 1.5px solid var(--accent);
+      background: linear-gradient(180deg, var(--accent-tint) 0%, #ffffff 62%);
+      padding: 8px 10px;
+    }
+
+    .result-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 4px;
+    }
+
+    .result-drug-name { font-size: 0.92rem; font-weight: 800; color: var(--text); }
+    .tiny-str { font-size: 0.66rem; color: var(--muted); font-weight: 600; margin-left: 4px; }
+
+    .wt-pill {
+      font-size: 0.66rem;
+      font-weight: 800;
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 1px solid var(--accent);
+      background: var(--accent-soft);
+      color: var(--accent-dark);
+      white-space: nowrap;
+    }
+
+    .wt-pill.obese {
+      border-color: #ea580c;
+      background: #ffedd5;
+      color: #9a3412;
+    }
+
+    .btn-remove-card {
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--muted);
+      width: 22px;
+      height: 22px;
+      border-radius: 999px;
+      font-size: 0.9rem;
+      line-height: 1;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+    }
+
+    .dose-flow {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      justify-content: space-between;
+      gap: 5px 8px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 6px 9px;
+    }
+
+    .dose-pair { display: flex; flex-wrap: wrap; align-items: baseline; gap: 5px; font-variant-numeric: tabular-nums; }
+
+    .dose-mg-main { font-size: 1.24rem; font-weight: 800; color: var(--text); line-height: 1.15; letter-spacing: -0.02em; }
+    .dose-mg-main span { font-size: 0.76rem; font-weight: 700; color: var(--muted); margin-left: 2px; }
+    .dose-arrow { color: var(--muted); font-size: 0.85rem; font-weight: 700; }
+    .dose-ml-sub { font-size: 1.12rem; font-weight: 800; color: var(--accent-dark); line-height: 1.15; }
+    .dose-ml-sub span { font-size: 0.74rem; font-weight: 700; color: var(--accent); margin-left: 2px; }
+
+    .dose-freq-inline {
+      font-size: 0.71rem;
+      font-weight: 700;
+      color: var(--accent-dark);
+      background: var(--accent-soft);
+      padding: 2px 7px;
+      border-radius: 7px;
+      white-space: nowrap;
+    }
+
+    .dose-meta-line {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 3px 9px;
+      margin-top: 4px;
+      font-size: 0.7rem;
+      color: #475569;
+      line-height: 1.35;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .tiny-chip {
+      font-size: 0.65rem;
+      padding: 2px 6px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: #f8fafc;
+      color: #334155;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .tiny-chip.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .tiny-chip.obese-active { background: #c2410c; border-color: #c2410c; color: #fff; }
+
+    .alert {
+      border-radius: 9px;
+      padding: 5px 8px;
+      font-size: 0.72rem;
+      margin-top: 4px;
+      display: flex;
+      gap: 6px;
+      align-items: flex-start;
+      border: 1px solid transparent;
+    }
+    .alert-warn { background: var(--warn-bg); border-color: var(--warn-border); color: var(--warn-text); }
+    .alert-danger { background: var(--danger-bg); border-color: var(--danger-border); color: var(--danger-text); font-weight: 600; }
+
+    .btn-primary {
+      width: 100%;
+      border: 0;
+      background: var(--accent);
+      color: #fff;
+      font-size: 0.9rem;
+      font-weight: 700;
+      padding: 10px 14px;
+      border-radius: 11px;
+      cursor: pointer;
+    }
+
+    .setting-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      padding: 8px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .setting-row:last-child { border-bottom: 0; padding-bottom: 0; }
+
+    .theme-dots { display: flex; gap: 8px; }
+    .theme-dot { width: 26px; height: 26px; border-radius: 999px; border: 2px solid #fff; box-shadow: 0 0 0 1.5px var(--border); cursor: pointer; }
+    .theme-dot.active { box-shadow: 0 0 0 2.5px var(--text); transform: scale(1.08); }
+
+    .manage-item {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 0;
+      border-bottom: 1px solid var(--border);
+    }
+    .manage-item:last-child { border-bottom: 0; }
+    .manage-actions { display: flex; gap: 5px; flex-shrink: 0; }
+
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 6px; }
+    .form-full { grid-column: 1 / -1; }
+
+    .disclaimer {
+      text-align: center;
+      font-size: 0.68rem;
+      color: var(--muted);
+      padding: 4px 6px 0;
+      line-height: 1.45;
+    }
+
+    .toast {
+      position: fixed;
+      left: 50%;
+      bottom: max(18px, env(safe-area-inset-bottom));
+      transform: translateX(-50%) translateY(20px);
+      background: #0f172a;
+      color: #fff;
+      font-size: 0.82rem;
+      font-weight: 600;
+      padding: 9px 15px;
+      border-radius: 999px;
+      opacity: 0;
+      pointer-events: none;
+      transition: all 0.2s ease;
+      z-index: 50;
+      white-space: nowrap;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body data-theme="teal">
+  <div class="app">
+    <header class="header">
+      <div class="header-top">
+        <div class="brand">
+          <div class="brand-icon" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M10.5 20.5 19 12a4.95 4.95 0 1 0-7-7l-8.5 8.5a4.95 4.95 0 1 0 7 7Z"/>
+              <path d="m8.5 8.5 7 7"/>
+            </svg>
+          </div>
+          <div>
+            <h1>คำนวณขนาดยาเด็ก</h1>
+            <p>อ้างอิงกราฟ BMI เด็กไทย 2022 • ปรับ IBW/AdjBW อัตโนมัติ</p>
+          </div>
+        </div>
+        <div class="badge-safe">ไม่บันทึกค่าคนไข้</div>
+      </div>
+
+      <nav class="tabs" role="tablist">
+        <button id="tab-calc" class="tab-btn active" type="button" role="tab" aria-selected="true">คำนวณขนาดยา</button>
+        <button id="tab-manage" class="tab-btn" type="button" role="tab" aria-selected="false">ตั้งค่า / จัดการยา</button>
+      </nav>
+    </header>
+
+    <!-- TAB 1: CALCULATOR -->
+    <main id="view-calc">
+      <section class="card">
+        <div class="card-title-row">
+          <h2 class="card-title">1. ข้อมูลผู้ป่วย (ใส่ส่วนสูง+เพศเพื่อคัดกรองเด็กอ้วน)</h2>
+          <button id="btn-clear" class="btn-ghost btn-danger-ghost" type="button">ล้างค่า</button>
+        </div>
+
+        <div class="patient-grid">
+          <div class="field">
+            <label for="input-weight">น้ำหนัก TBW (กก.)</label>
+            <div class="input-wrap">
+              <button class="stepper" type="button" id="wt-minus" aria-label="ลดน้ำหนัก">−</button>
+              <input id="input-weight" type="number" inputmode="decimal" step="0.1" min="0" max="200" placeholder="เช่น 45" />
+              <span class="input-unit">kg</span>
+              <button class="stepper" type="button" id="wt-plus" aria-label="เพิ่มน้ำหนัก">+</button>
+            </div>
+          </div>
+
+          <div class="field">
+            <label>อายุ (ปี / เดือน)</label>
+            <div class="age-pair">
+              <div class="input-wrap">
+                <input id="input-years" type="number" inputmode="numeric" min="0" max="19" placeholder="0" aria-label="อายุเป็นปี" />
+                <span class="input-unit">ปี</span>
+              </div>
+              <div class="input-wrap">
+                <input id="input-months" type="number" inputmode="numeric" min="0" max="11" placeholder="0" aria-label="อายุเป็นเดือน" />
+                <span class="input-unit">ด.</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="field span-m-2">
+            <label for="input-height">ส่วนสูง (ซม.) &amp; เพศ</label>
+            <div style="display:grid;grid-template-columns:1fr auto;gap:5px;">
+              <div class="input-wrap">
+                <input id="input-height" type="number" inputmode="decimal" step="0.5" min="30" max="220" placeholder="ไม่บังคับ" />
+                <span class="input-unit">cm</span>
+              </div>
+              <div class="sex-toggle" role="group" aria-label="เพศ">
+                <button type="button" class="sex-btn active" data-sex="boy">ช.</button>
+                <button type="button" class="sex-btn" data-sex="girl">ญ.</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="chip-row">
+          <button class="chip" type="button" data-quick-wt="6">6 kg</button>
+          <button class="chip" type="button" data-quick-wt="8">8 kg</button>
+          <button class="chip" type="button" data-quick-wt="10">10 kg</button>
+          <button class="chip" type="button" data-quick-wt="12">12 kg</button>
+          <button class="chip" type="button" data-quick-wt="15">15 kg</button>
+          <button class="chip" type="button" data-quick-wt="20">20 kg</button>
+          <button class="chip" type="button" data-quick-wt="25">25 kg</button>
+          <button class="chip" type="button" data-quick-wt="30">30 kg</button>
+          <button class="chip" type="button" data-quick-wt="45">45 kg</button>
+        </div>
+
+        <div id="bmi-strip" class="bmi-strip hidden"></div>
+      </section>
+
+      <section class="card" style="margin-top: 8px;">
+        <div class="card-title-row">
+          <h2 class="card-title">2. เลือกรายการยา</h2>
+          <div style="display:flex;align-items:center;gap:6px;">
+            <span id="drug-count" style="font-size:0.74rem;color:var(--accent-dark);font-weight:700;">เลือกแล้ว 1 ตัว</span>
+            <button id="btn-clear-drugs" class="btn-ghost" type="button">ล้างที่เลือก</button>
+          </div>
+        </div>
+
+        <div class="input-wrap" style="margin-bottom:6px;">
+          <input id="drug-search" type="search" placeholder="ค้นหาชื่อยา เช่น para, ibu, acy, omep..." style="padding:6px 9px;font-size:0.84rem;" />
+        </div>
+
+        <div id="drug-grid" class="drug-grid"></div>
+      </section>
+
+      <section id="result-section" class="result-stack"></section>
+    </main>
+
+    <!-- TAB 2: MANAGE / SETTINGS -->
+    <main id="view-manage" class="hidden">
+      <section class="card">
+        <div class="card-title-row"><h2 class="card-title">ปรับแต่งหน้าตาแอป</h2></div>
+        <div class="setting-row">
+          <div>
+            <div style="font-size:0.88rem;font-weight:700;">ธีมสี</div>
+            <div style="font-size:0.74rem;color:var(--muted);">เปลี่ยนสีหลักของหน้าจอทันที</div>
+          </div>
+          <div class="theme-dots">
+            <button type="button" class="theme-dot active" data-set-theme="teal" style="background:#0f766e;" aria-label="เขียวอมฟ้า"></button>
+            <button type="button" class="theme-dot" data-set-theme="blue" style="background:#1d4ed8;" aria-label="น้ำเงิน"></button>
+            <button type="button" class="theme-dot" data-set-theme="indigo" style="background:#4338ca;" aria-label="คราม"></button>
+          </div>
+        </div>
+        <div class="setting-row">
+          <div>
+            <div style="font-size:0.88rem;font-weight:700;">ขนาดตัวอักษร</div>
+            <div style="font-size:0.74rem;color:var(--muted);">ปรับให้อ่านถนัดขึ้นบนมือถือ</div>
+          </div>
+          <div class="chip-row" style="margin:0;">
+            <button type="button" class="chip" data-set-scale="0.93">เล็ก</button>
+            <button type="button" class="chip active" data-set-scale="1">ปกติ</button>
+            <button type="button" class="chip" data-set-scale="1.08">ใหญ่</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="card" style="margin-top:8px;">
+        <div class="card-title-row">
+          <h2 class="card-title">นำเข้า / ส่งออกฐานข้อมูลยา (Excel CSV)</h2>
+        </div>
+        <p style="margin:0 0 8px;font-size:0.74rem;color:var(--muted);">
+          ใช้ไฟล์ <strong>CSV (UTF-8)</strong> จาก Template Excel/Google Sheets หรือก๊อปแถวข้อมูลจากตารางมาวางด้านล่างได้เลย (หากชื่อยาซ้ำจะอัปเดตทับตัวเดิมให้)
+        </p>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
+          <label class="btn-primary" style="width:auto;padding:7px 12px;font-size:0.78rem;display:inline-flex;align-items:center;gap:5px;cursor:pointer;">
+            เลือกไฟล์ CSV นำเข้า
+            <input id="input-csv-file" type="file" accept=".csv,.tsv,.txt" class="hidden" />
+          </label>
+          <button id="btn-export-csv" class="btn-ghost" type="button">ส่งออกยาปัจจุบัน (CSV)</button>
+          <button id="btn-dl-template" class="btn-ghost" type="button">ดาวน์โหลด Template CSV</button>
+        </div>
+        <div class="field">
+          <label for="paste-csv-box">หรือก๊อปแถวจาก Excel / Google Sheets มาวางที่นี่</label>
+          <div class="input-wrap">
+            <textarea id="paste-csv-box" placeholder="คลุมเลือกแถวข้อมูลใน Excel แล้ว Ctrl+C → วาง (Ctrl+V) ที่นี่"></textarea>
+          </div>
+        </div>
+        <button id="btn-import-paste" class="btn-ghost" type="button" style="margin-top:6px;width:100%;justify-content:center;padding:8px;font-size:0.8rem;color:var(--accent-dark);border-color:var(--accent);background:var(--accent-tint);">
+          นำเข้าจากข้อความที่วาง
+        </button>
+        <div id="import-status" class="alert hidden" style="margin-top:6px;"></div>
+      </section>
+
+      <section class="card" style="margin-top:8px;">
+        <div class="card-title-row">
+          <h2 class="card-title" id="form-heading">เพิ่มรายการยาใหม่</h2>
+          <button id="btn-cancel-edit" class="btn-ghost hidden" type="button">ยกเลิกแก้ไข</button>
+        </div>
+
+        <form id="drug-form" class="form-grid">
+          <input type="hidden" id="edit-id" />
+          <div class="field">
+            <label for="f-name">ชื่อยา *</label>
+            <div class="input-wrap"><input id="f-name" type="text" required placeholder="เช่น Ibuprofen" /></div>
+          </div>
+          <div class="field">
+            <label for="f-cat">กลุ่มยา</label>
+            <div class="input-wrap"><input id="f-cat" type="text" placeholder="เช่น ลดไข้/แก้ปวด" /></div>
+          </div>
+          <div class="field">
+            <label for="f-basis">วิธีคำนวณ</label>
+            <div class="input-wrap">
+              <select id="f-basis">
+                <option value="mg_kg_dose">mg/kg ต่อครั้ง</option>
+                <option value="mg_kg_day">mg/kg ต่อวัน</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label for="f-obese-wt">น้ำหนักเมื่อเด็กอ้วน</label>
+            <div class="input-wrap">
+              <select id="f-obese-wt">
+                <option value="TBW">TBW (น้ำหนักจริง)</option>
+                <option value="IBW">IBW (น้ำหนักอุดมคติ)</option>
+                <option value="AdjBW_0.4">AdjBW (factor 0.4)</option>
+                <option value="AdjBW_0.3">AdjBW (factor 0.3)</option>
+              </select>
+            </div>
+          </div>
+          <div class="field">
+            <label for="f-min">ต่ำสุด (mg/kg)</label>
+            <div class="input-wrap"><input id="f-min" type="number" step="any" min="0" required /></div>
+          </div>
+          <div class="field">
+            <label for="f-max">สูงสุด (mg/kg)</label>
+            <div class="input-wrap"><input id="f-max" type="number" step="any" min="0" required /></div>
+          </div>
+          <div class="field">
+            <label for="f-freq">จำนวนครั้ง/วัน</label>
+            <div class="input-wrap"><input id="f-freq" type="number" min="1" max="6" value="3" required /></div>
+          </div>
+          <div class="field">
+            <label for="f-str-mg">ความแรง (mg)</label>
+            <div class="input-wrap"><input id="f-str-mg" type="number" step="any" min="0.1" required /></div>
+          </div>
+          <div class="field">
+            <label for="f-str-ml">ต่อปริมาตร (mL)</label>
+            <div class="input-wrap"><input id="f-str-ml" type="number" step="any" min="0.1" required /></div>
+          </div>
+          <div class="field">
+            <label for="f-max-dose">Max / ครั้ง (mg)</label>
+            <div class="input-wrap"><input id="f-max-dose" type="number" step="any" min="0" /></div>
+          </div>
+          <div class="field">
+            <label for="f-max-day">Max / วัน (mg)</label>
+            <div class="input-wrap"><input id="f-max-day" type="number" step="any" min="0" /></div>
+          </div>
+          <div class="field form-full">
+            <label for="f-note">คำแนะนำ / ข้อควรระวัง</label>
+            <div class="input-wrap"><textarea id="f-note" placeholder="ระบุข้อควรระวังหรือเงื่อนไขการใช้ยา"></textarea></div>
+          </div>
+          <div class="form-full">
+            <button type="submit" class="btn-primary" id="btn-save-drug">บันทึกรายการยา</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="card" style="margin-top:8px;">
+        <div class="card-title-row">
+          <h2 class="card-title">ฐานข้อมูลยาในแอป (13 รายการเริ่มต้น)</h2>
+          <button id="btn-reset-drugs" class="btn-ghost" type="button">คืนค่าเริ่มต้น</button>
+        </div>
+        <div id="manage-list"></div>
+      </section>
+    </main>
+
+    <footer class="disclaimer">
+      เกณฑ์อ้วนอ้างอิงกราฟ BMI Z-score ชมรมต่อมไร้ท่อเด็กฯ 2022 (0–5 ปี WHO 2006 / 5–19 ปี กรมอนามัย 2020) • โปรดตรวจสอบขนาดยาและสูตรของยาที่เพิ่มใหม่ตามบัญชียา รพ. ก่อนใช้งานจริง • ไม่บันทึกข้อมูลคนไข้ • ทำงาน Offline 100%
+    </footer>
+  </div>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script>
+    // =========================================================================
+    // 1. EXACT THAI BMI Z-SCORE REFERENCE CURVES (age, sd0=BMI50, sd1, sd2, sd3)
+    //    Extracted from user-uploaded Thai Society for Pediatric Endocrinology 2022 PDFs
+    // =========================================================================
+    const THAI_BMI = {"boy_0_5": [[0.5, 17.34, 18.84, 20.5, 22.3], [1, 16.8, 18.22, 19.83, 21.6], [1.5, 16.14, 17.49, 19.03, 20.8], [2, 16.02, 17.35, 18.87, 20.6], [2.5, 15.79, 17.11, 18.58, 20.3], [3, 15.6, 16.9, 18.35, 20.0], [3.5, 15.44, 16.75, 18.22, 19.8], [4, 15.33, 16.67, 18.17, 19.9], [4.5, 15.25, 16.63, 18.2, 20.0], [5, 15.19, 16.62, 18.28, 20.2]], "girl_0_5": [[0.5, 16.91, 18.52, 20.31, 22.29], [1, 16.35, 17.88, 19.62, 21.59], [1.5, 15.73, 17.18, 18.84, 20.77], [2, 15.4, 16.82, 18.45, 20.35], [2.5, 15.53, 16.93, 18.54, 20.41], [3, 15.4, 16.8, 18.42, 20.3], [3.5, 15.31, 16.76, 18.43, 20.39], [4, 15.26, 16.76, 18.52, 20.58], [4.5, 15.25, 16.82, 18.65, 20.82], [5, 15.27, 16.89, 18.8, 21.06]], "boy_5_19": [[5, 15.2, 16.6, 18.29, 20.3], [6, 15.15, 16.7, 18.65, 21.0], [7, 15.2, 16.88, 19.05, 21.9], [8, 15.49, 17.37, 19.83, 23.1], [9, 15.91, 18.01, 20.8, 24.6], [10, 16.39, 18.71, 21.81, 26.0], [11, 16.87, 19.38, 22.72, 27.3], [12, 17.44, 20.12, 23.64, 28.5], [13, 18.12, 20.92, 24.56, 29.5], [14, 18.82, 21.71, 25.39, 30.2], [15, 19.37, 22.29, 25.93, 30.5], [16, 19.83, 22.76, 26.33, 30.6], [17, 20.24, 23.19, 26.72, 30.8], [18, 20.55, 23.54, 27.05, 31.1], [19, 20.81, 23.84, 27.35, 31.4]], "girl_5_19": [[5, 15.3, 16.9, 18.8, 21.1], [6, 15.2, 16.85, 18.95, 21.65], [7, 15.22, 16.95, 19.25, 22.35], [8, 15.39, 17.37, 19.95, 23.46], [9, 15.87, 18.13, 21.08, 25.09], [10, 16.46, 18.97, 22.23, 26.63], [11, 17.23, 19.95, 23.44, 28.02], [12, 18.12, 20.97, 24.55, 29.12], [13, 18.94, 21.84, 25.4, 29.81], [14, 19.51, 22.38, 25.83, 30.03], [15, 19.84, 22.64, 25.99, 30.01], [16, 20.1, 22.88, 26.18, 30.15], [17, 20.18, 22.96, 26.27, 30.26], [18, 20.1, 22.88, 26.22, 30.28], [19, 20.1, 22.91, 26.32, 30.51]]};
+
+    function interpolateThaiBMI(sex, ageYears) {
+      const table = ageYears < 5
+        ? (sex === 'girl' ? THAI_BMI.girl_0_5 : THAI_BMI.boy_0_5)
+        : (sex === 'girl' ? THAI_BMI.girl_5_19 : THAI_BMI.boy_5_19);
+
+      const clampedAge = Math.max(table[0][0], Math.min(table[table.length - 1][0], ageYears));
+      for (let i = 0; i < table.length - 1; i++) {
+        const a = table[i];
+        const b = table[i + 1];
+        if (clampedAge >= a[0] && clampedAge <= b[0]) {
+          const t = (b[0] - a[0]) > 0 ? (clampedAge - a[0]) / (b[0] - a[0]) : 0;
+          return {
+            sd0: a[1] + t * (b[1] - a[1]),
+            sd1: a[2] + t * (b[2] - a[2]),
+            sd2: a[3] + t * (b[3] - a[3]),
+            sd3: a[4] + t * (b[4] - a[4]),
+            source: ageYears < 5 ? 'WHO 2006 (0–5 ปี)' : 'กรมอนามัย 2020 (5–19 ปี)'
+          };
+        }
+      }
+      const last = table[table.length - 1];
+      return { sd0: last[1], sd1: last[2], sd2: last[3], sd3: last[4], source: ageYears < 5 ? 'WHO 2006' : 'กรมอนามัย 2020' };
+    }
+
+    function evaluateGrowth(weightKg, heightCm, totalMonths, sex) {
+      if (!weightKg || !heightCm || totalMonths === null || heightCm <= 0) return null;
+      const ageYears = totalMonths / 12;
+      const hM = heightCm / 100;
+      const bmi = weightKg / (hM * hM);
+      const ref = interpolateThaiBMI(sex, ageYears);
+      const ibw = ref.sd0 * hM * hM;
+      const pIbw = (weightKg / ibw) * 100;
+      const adj04 = ibw + 0.4 * (weightKg - ibw);
+      const adj03 = ibw + 0.3 * (weightKg - ibw);
+
+      // Exact definitions printed on Thai Society for Pediatric Endocrinology 2022 charts:
+      // 0–5 yrs: Overweight > +2 to +3 SD, Obesity > +3 SD
+      // 5–19 yrs: Overweight > +1 to +2 SD OR BMI 23–24.9, Obesity > +2 SD OR BMI >= 25 (stricter wins)
+      let status = 'normal';
+      let label = 'ปกติ';
+      let reason = '';
+
+      if (ageYears < 5) {
+        if (bmi > ref.sd3) {
+          status = 'obese'; label = 'อ้วน (> +3 SD)'; reason = `BMI ${bmi.toFixed(1)} > +3 SD (${ref.sd3.toFixed(1)})`;
+        } else if (bmi > ref.sd2) {
+          status = 'overweight'; label = 'น้ำหนักเกิน (> +2 SD)'; reason = `BMI ${bmi.toFixed(1)} > +2 SD (${ref.sd2.toFixed(1)})`;
+        } else {
+          label = 'สมส่วน (≤ +2 SD)';
+        }
+      } else {
+        const sdsObese = bmi > ref.sd2;
+        const absObese = bmi >= 25;
+        const sdsOver = bmi > ref.sd1;
+        const absOver = bmi >= 23;
+        if (sdsObese || absObese) {
+          status = 'obese';
+          label = 'อ้วน';
+          reason = sdsObese && absObese
+            ? `BMI > +2 SD (${ref.sd2.toFixed(1)}) และ ≥ 25`
+            : sdsObese ? `BMI > +2 SD (${ref.sd2.toFixed(1)})` : 'BMI ≥ 25 kg/m²';
+        } else if (sdsOver || absOver) {
+          status = 'overweight';
+          label = 'น้ำหนักเกิน';
+          reason = sdsOver ? `BMI > +1 SD (${ref.sd1.toFixed(1)})` : 'BMI 23–24.9 kg/m²';
+        } else {
+          label = 'ปกติ';
+        }
+      }
+
+      return { bmi, ref, ibw, pIbw, adj04, adj03, status, label, reason, ageYears };
+    }
+
+    // =========================================================================
+    // 2. DRUG FORMULARY (Original 7 + 6 user-requested drugs with obesity scalars)
+    // =========================================================================
+    const DEFAULT_DRUGS = [
+      {
+        id: 'para',
+        name: 'Paracetamol',
+        shortAlias: 'para พารา ลดไข้ แก้ปวด',
+        category: 'แก้ไข้ / แก้ปวด',
+        mode: 'mg_kg_dose',
+        minDose: 10, maxDose: 15, freqPerDay: 4,
+        freqLabel: 'ทุก 4–6 ชม.',
+        maxSingleMg: 1000, maxDailyMg: 4000, maxDailyMgKg: 75, maxDosesPerDay: 5,
+        minAgeMonths: 2, ageWarnText: 'เด็ก < 2 เดือน ควรประเมินโดยแพทย์',
+        obeseOptions: ['AdjBW_0.4', 'IBW'], defaultObeseWt: 'AdjBW_0.4',
+        strengths: [
+          { label: '120 mg / 5 mL', mg: 120, ml: 5 },
+          { label: '250 mg / 5 mL', mg: 250, ml: 5 },
+          { label: '60 mg / 0.6 mL', mg: 60, ml: 0.6 }
+        ],
+        note: 'เด็กอ้วน: แนะนำ IBW หรือ AdjBW (0.4) • ไม่เกิน 5 ครั้ง/วัน'
+      },
+      {
+        id: 'ibu',
+        name: 'Ibuprofen',
+        shortAlias: 'ibu ไอบูโพรเฟน ลดไข้ อักเสบ',
+        category: 'ลดไข้ / ต้านอักเสบ',
+        mode: 'mg_kg_dose',
+        minDose: 5, maxDose: 10, freqPerDay: 3,
+        freqLabel: 'ทุก 6–8 ชม.',
+        maxSingleMg: 400, maxDailyMg: 1200, maxDailyMgKg: 40, maxDosesPerDay: 4,
+        minAgeMonths: 6, ageWarnText: 'เด็ก < 6 เดือน หลีกเลี่ยงการใช้ Ibuprofen',
+        obeseOptions: ['AdjBW_0.4', 'TBW'], defaultObeseWt: 'AdjBW_0.4',
+        strengths: [{ label: '100 mg / 5 mL', mg: 100, ml: 5 }],
+        note: 'เด็กอ้วน: AdjBW (0.4) หรือ TBW • รับประทานหลังอาหารทันที • หลีกเลี่ยงเมื่อสงสัยไข้เลือดออก'
+      },
+      {
+        id: 'brom',
+        name: 'Bromhexine',
+        shortAlias: 'brom บรอม ละลายเสมหะ ไอ',
+        category: 'ละลายเสมหะ',
+        mode: 'age_with_weight',
+        minDose: 0.6, maxDose: 0.8, freqPerDay: 3,
+        freqLabel: 'วันละ 3 ครั้ง',
+        maxSingleMg: 8, maxDailyMg: 24,
+        minAgeMonths: 0,
+        obeseOptions: ['TBW'], defaultObeseWt: 'TBW',
+        ageBands: [
+          { maxMonths: 23, doseMg: 1, freqLabel: 'วันละ 3–4 ครั้ง', maxDayMg: 4, label: 'อายุ < 2 ปี' },
+          { maxMonths: 71, doseMg: 2, freqLabel: 'วันละ 3 ครั้ง', maxDayMg: 8, label: 'อายุ 2–5 ปี' },
+          { maxMonths: 143, doseMg: 4, freqLabel: 'วันละ 3 ครั้ง', maxDayMg: 24, label: 'อายุ 6–11 ปี' },
+          { maxMonths: 999, doseMg: 8, freqLabel: 'วันละ 3 ครั้ง', maxDayMg: 24, label: 'อายุ ≥ 12 ปี' }
+        ],
+        strengths: [{ label: '4 mg / 5 mL', mg: 4, ml: 5 }],
+        note: 'ดื่มน้ำตามมาก ๆ เพื่อช่วยละลายเสมหะ'
+      },
+      {
+        id: 'cpm',
+        name: 'CPM',
+        shortAlias: 'cpm chlorpheniramine คลอร์เฟน แก้แพ้ น้ำมูก',
+        category: 'ลดน้ำมูก / แก้แพ้',
+        mode: 'mg_kg_day',
+        minDose: 0.35, maxDose: 0.35, freqPerDay: 3,
+        freqLabel: 'วันละ 3–4 ครั้ง',
+        maxSingleMg: 4, maxDailyMg: 24,
+        minAgeMonths: 12, ageWarnText: 'ไม่แนะนำ CPM ในเด็ก < 1 ปี',
+        obeseOptions: ['TBW'], defaultObeseWt: 'TBW',
+        ageBandsMax: [
+          { maxMonths: 23, maxDayMg: 2, maxSingleMg: 1, label: '1–<2 ปี: Max 2 mg/วัน' },
+          { maxMonths: 71, maxDayMg: 6, maxSingleMg: 1, label: '2–5 ปี: Max 6 mg/วัน' },
+          { maxMonths: 143, maxDayMg: 12, maxSingleMg: 2, label: '6–<12 ปี: Max 12 mg/วัน' },
+          { maxMonths: 999, maxDayMg: 24, maxSingleMg: 4, label: '≥12 ปี: Max 24 mg/วัน' }
+        ],
+        strengths: [{ label: '2 mg / 5 mL', mg: 2, ml: 5 }],
+        note: 'เด็กอ้วน: ใช้ TBW (แต่ไม่เกิน Max ตามอายุ) • อาจทำให้ง่วงนอน'
+      },
+      {
+        id: 'amoxi',
+        name: 'Amoxicillin',
+        shortAlias: 'amoxi อะม็อกซี่ ฆ่าเชื้อ ปฏิชีวนะ',
+        category: 'ยาปฏิชีวนะ',
+        mode: 'mg_kg_day',
+        minDose: 20, maxDose: 50, freqPerDay: 3,
+        freqLabel: 'ทุก 8 ชม.',
+        maxSingleMg: 1000, maxDailyMg: 3000,
+        minAgeMonths: 0, ageWarnText: 'ทารก < 1 เดือน ให้แบ่งทุก 12 ชม.',
+        obeseOptions: ['TBW'], defaultObeseWt: 'TBW',
+        strengths: [
+          { label: '125 mg / 5 mL', mg: 125, ml: 5 },
+          { label: '250 mg / 5 mL', mg: 250, ml: 5 }
+        ],
+        note: 'ใช้ TBW ไม่เกิน Max ผู้ใหญ่ • รับประทานต่อเนื่องจนหมด'
+      },
+      {
+        id: 'dicloxa',
+        name: 'Dicloxacillin',
+        shortAlias: 'dicloxa ไดคล็อกซ่า ฆ่าเชื้อ แผล',
+        category: 'ยาปฏิชีวนะ',
+        mode: 'mg_kg_day',
+        minDose: 12.5, maxDose: 25, freqPerDay: 4,
+        freqLabel: 'วันละ 4 ครั้ง ac',
+        maxSingleMg: 500, maxDailyMg: 2000,
+        minAgeMonths: 1, ageWarnText: 'ไม่แนะนำในทารกแรกเกิด (< 1 เดือน)',
+        obeseOptions: ['TBW'], defaultObeseWt: 'TBW',
+        strengths: [{ label: '62.5 mg / 5 mL', mg: 62.5, ml: 5 }],
+        note: 'รับประทานก่อนอาหาร 30–60 นาที'
+      },
+      {
+        id: 'salbu',
+        name: 'Salbutamol',
+        shortAlias: 'salbu ซาลบู ขยายหลอดลม หอบ',
+        category: 'ขยายหลอดลม',
+        mode: 'mg_kg_dose',
+        minDose: 0.1, maxDose: 0.1, freqPerDay: 3,
+        freqLabel: 'วันละ 3–4 ครั้ง',
+        maxSingleMg: 2, maxDailyMg: 10,
+        minAgeMonths: 24, ageWarnText: 'เด็ก < 2 ปี ควรปรึกษาแพทย์',
+        obeseOptions: ['TBW'], defaultObeseWt: 'TBW',
+        strengths: [{ label: '2 mg / 5 mL', mg: 2, ml: 5 }],
+        note: 'เด็ก 2–6 ปี: ใช้ TBW (Max 2 mg/ครั้ง) • ระวังใจสั่น/มือสั่น'
+      },
+      {
+        id: 'simethicone',
+        name: 'Simethicone',
+        shortAlias: 'simethicone ไซเมทิโคน ขับลม ท้องอืด',
+        category: 'ขับลม / ท้องอืด',
+        mode: 'age_only',
+        freqPerDay: 4,
+        freqLabel: 'วันละ 3–4 ครั้ง',
+        maxSingleMg: 40, maxDailyMg: 480,
+        minAgeMonths: 0,
+        obeseOptions: ['TBW'], defaultObeseWt: 'TBW',
+        ageBands: [
+          { maxMonths: 23, doseMg: 20, freqLabel: 'วันละ 3–4 ครั้ง', maxDayMg: 240, label: 'อายุ < 2 ปี' },
+          { maxMonths: 999, doseMg: 40, freqLabel: 'วันละ 3–4 ครั้ง', maxDayMg: 480, label: 'อายุ ≥ 2 ปี' }
+        ],
+        strengths: [{ label: '40 mg / 0.6 mL', mg: 40, ml: 0.6 }],
+        note: 'เขย่าขวดก่อนใช้ทุกครั้ง'
+      },
+      {
+        id: 'acyclovir',
+        name: 'Acyclovir',
+        shortAlias: 'acyclovir อะไซโคลเวียร์ ไวรัส เริม อีสุกอีใส',
+        category: 'ต้านไวรัส (ปรับเช็ก รพ.)',
+        mode: 'mg_kg_dose',
+        minDose: 20, maxDose: 20, freqPerDay: 4,
+        freqLabel: 'วันละ 4 ครั้ง',
+        maxSingleMg: 800, maxDailyMg: 3200,
+        minAgeMonths: 24, ageWarnText: 'ตรวจสอบขนาดยาตามข้อบ่งใช้ในเด็ก < 2 ปี',
+        obeseOptions: ['IBW'], defaultObeseWt: 'IBW',
+        strengths: [{ label: '200 mg / 5 mL', mg: 200, ml: 5 }],
+        note: 'เด็กอ้วน: ใช้ IBW • ขนาดเริ่มต้นอ้างอิงอีสุกอีใส โปรดตรวจแก้ตามข้อบ่งใช้/บัญชียา รพ.'
+      },
+      {
+        id: 'metoclopramide',
+        name: 'Metoclopramide',
+        shortAlias: 'metoclopramide เมโทโคล อาเจียน คลื่นไส้',
+        category: 'แก้อาเจียน (ปรับเช็ก รพ.)',
+        mode: 'mg_kg_dose',
+        minDose: 0.1, maxDose: 0.15, freqPerDay: 3,
+        freqLabel: 'วันละ 3 ครั้ง',
+        maxSingleMg: 10, maxDailyMg: 30,
+        minAgeMonths: 12, ageWarnText: 'ห้ามใช้/หลีกเลี่ยงในเด็กเล็ก < 1 ปี (เสี่ยง EPS)',
+        obeseOptions: ['IBW'], defaultObeseWt: 'IBW',
+        strengths: [{ label: '5 mg / 5 mL', mg: 5, ml: 5 }],
+        note: 'เด็กอ้วน: ใช้ IBW • ขนาดเบื้องต้นสำหรับปรับเช็กกับฐานข้อมูล รพ. • ระวัง EPS'
+      },
+      {
+        id: 'omeprazole',
+        name: 'Omeprazole',
+        shortAlias: 'omeprazole โอเมพราโซล ลดกรด กรดไหลย้อน',
+        category: 'ลดกรด (ปรับเช็ก รพ.)',
+        mode: 'mg_kg_day',
+        minDose: 0.7, maxDose: 1, freqPerDay: 1,
+        freqLabel: 'วันละ 1 ครั้ง ac',
+        maxSingleMg: 20, maxDailyMg: 40,
+        minAgeMonths: 12, ageWarnText: 'ตรวจสอบขนาดยาในเด็ก < 1 ปี',
+        obeseOptions: ['AdjBW_0.3', 'TBW'], defaultObeseWt: 'AdjBW_0.3',
+        strengths: [{ label: '2 mg / 1 mL (Ext.)', mg: 2, ml: 1 }],
+        note: 'เด็กอ้วน: TBW หรือ AdjBW (0.3) • ความแรงและขนาดอ้างอิงเบื้องต้น โปรดแก้ตาม รพ.'
+      },
+      {
+        id: 'morphine',
+        name: 'Morphine',
+        shortAlias: 'morphine มอร์ฟีน แก้ปวด High Alert',
+        category: 'แก้ปวดรุนแรง (เช็ก รพ.)',
+        mode: 'mg_kg_dose',
+        minDose: 0.1, maxDose: 0.2, freqPerDay: 6,
+        freqLabel: 'ทุก 4 ชม. PRN',
+        maxSingleMg: 15, maxDailyMg: 90,
+        minAgeMonths: 0,
+        obeseOptions: ['IBW'], defaultObeseWt: 'IBW',
+        strengths: [{ label: '10 mg / 5 mL', mg: 10, ml: 5 }],
+        note: '⚠ High-Alert Drug: เด็กอ้วนใช้ IBW • โปรดตรวจคำสั่งแพทย์และปรับฐานข้อมูล รพ. ทุกครั้ง'
+      },
+      {
+        id: 'nac',
+        name: 'Acetylcysteine',
+        shortAlias: 'acetylcysteine nac แนค ละลายเสมหะ',
+        category: 'ละลายเสมหะ (เช็ก รพ.)',
+        mode: 'mg_kg_day',
+        minDose: 20, maxDose: 30, freqPerDay: 3,
+        freqLabel: 'วันละ 2–3 ครั้ง',
+        maxSingleMg: 200, maxDailyMg: 600,
+        minAgeMonths: 24, ageWarnText: 'เด็ก < 2 ปี ควรปรึกษาแพทย์',
+        obeseOptions: ['IBW'], defaultObeseWt: 'IBW',
+        strengths: [{ label: '200 mg / 5 mL (ละลาย)', mg: 200, ml: 5 }],
+        note: 'เด็กอ้วน: ใช้ IBW • ขนาดเบื้องต้นสำหรับละลายเสมหะ โปรดตรวจแก้ตาม รพ. (ไม่ใช่สูตร antidote พิษพาราฯ)'
+      }
+    ];
+
+    // =========================================================================
+    // 3. STATE (NO patient values ever saved!)
+    // =========================================================================
+    const STORAGE_DRUGS_KEY = 'pediatric_calc_drugs_v2';
+    const STORAGE_PREFS_KEY = 'pediatric_calc_prefs_v1';
+
+    function safeLoad(key, fallback) {
+      try { const r = localStorage.getItem(key); return r ? JSON.parse(r) : fallback; }
+      catch (e) { return fallback; }
+    }
+    function safeSave(key, val) {
+      try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) {}
+    }
+
+    let state = {
+      activeTab: 'calc',
+      weight: '', years: '', months: '', height: '', sex: 'boy',
+      search: '',
+      selectedDrugIds: ['para'],
+      selectedStrengthIdx: {},
+      overrideWtType: {}, // per-drug manual override when obese
+      drugs: safeLoad(STORAGE_DRUGS_KEY, JSON.parse(JSON.stringify(DEFAULT_DRUGS))),
+      prefs: safeLoad(STORAGE_PREFS_KEY, { theme: 'teal', scale: 1 })
+    };
+
+    // =========================================================================
+    // 4. HELPERS
+    // =========================================================================
+    function fmt(n, d = 2) {
+      if (!Number.isFinite(n)) return '-';
+      return Number(n.toFixed(d)).toLocaleString('th-TH', { maximumFractionDigits: d });
+    }
+    function roundSyringe(ml) {
+      if (!Number.isFinite(ml)) return '-';
+      return ml < 1 ? fmt(Math.round(ml * 10) / 10, 1) : fmt(Math.round(ml * 2) / 2, 1);
+    }
+    function escapeHtml(s) {
+      return String(s ?? '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/'/g,'&#39;');
+    }
+    function getTotalMonths() {
+      const hasY = state.years !== '' && !Number.isNaN(parseFloat(state.years));
+      const hasM = state.months !== '' && !Number.isNaN(parseFloat(state.months));
+      if (!hasY && !hasM) return null;
+      return Math.max(0, (hasY ? parseFloat(state.years) : 0) * 12 + (hasM ? parseFloat(state.months) : 0));
+    }
+    function wtTypeLabel(t) {
+      if (t === 'IBW') return 'IBW';
+      if (t === 'AdjBW_0.4') return 'AdjBW 0.4';
+      if (t === 'AdjBW_0.3') return 'AdjBW 0.3';
+      return 'TBW';
+    }
+    function getWtValue(type, tbw, growth) {
+      if (!growth || type === 'TBW') return tbw;
+      if (type === 'IBW') return growth.ibw;
+      if (type === 'AdjBW_0.4') return growth.adj04;
+      if (type === 'AdjBW_0.3') return growth.adj03;
+      return tbw;
+    }
+
+    let toastTimer = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.add('show');
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 2100);
+    }
+
+    function applyPrefs() {
+      document.body.setAttribute('data-theme', state.prefs.theme || 'teal');
+      document.documentElement.style.setProperty('--font-scale', state.prefs.scale || 1);
+      document.querySelectorAll('.theme-dot').forEach((b) => b.classList.toggle('active', b.dataset.setTheme === state.prefs.theme));
+      document.querySelectorAll('[data-set-scale]').forEach((b) => b.classList.toggle('active', Number(b.dataset.setScale) === Number(state.prefs.scale)));
+    }
+
+    // =========================================================================
+    // 5. CALCULATION ENGINE
+    // =========================================================================
+    function calculateDrugDose(drug, tbwKg, totalMonths, strength, growth) {
+      const conc = strength.mg / strength.ml;
+      const warnings = [];
+      const cappedReasons = [];
+
+      if (totalMonths !== null && drug.minAgeMonths > 0 && totalMonths < drug.minAgeMonths) {
+        warnings.push({ type: 'danger', text: drug.ageWarnText || `ควรระวังในเด็ก < ${drug.minAgeMonths} เดือน` });
+      } else if (drug.id === 'amoxi' && totalMonths !== null && totalMonths < 1) {
+        warnings.push({ type: 'warn', text: drug.ageWarnText });
+      }
+
+      // Decide active dosing weight automatically based on Thai obesity rule
+      const isObese = growth && growth.status === 'obese';
+      const defaultScalar = isObese ? (drug.defaultObeseWt || 'TBW') : 'TBW';
+      const activeWtType = (isObese && state.overrideWtType[drug.id]) ? state.overrideWtType[drug.id] : defaultScalar;
+      const dosingWt = tbwKg !== null ? getWtValue(activeWtType, tbwKg, growth) : null;
+
+      if (drug.mode === 'age_only' || (drug.mode === 'age_with_weight' && totalMonths !== null)) {
+        if (totalMonths === null) return { needAge: true, warnings, activeWtType: 'อายุ', dosingWt: null, isObese, availableObeseOptions: [] };
+        const band = (drug.ageBands || []).find((b) => totalMonths <= b.maxMonths) || drug.ageBands[0];
+        const ml = band.doseMg / conc;
+        return {
+          needAge: false, needWeight: false, isRange: false,
+          minSingleMg: band.doseMg, maxSingleMg: band.doseMg, minMl: ml, maxMl: ml,
+          freqLabel: band.freqLabel || drug.freqLabel,
+          maxLimitText: band.maxDayMg ? `Max ${fmt(band.maxDayMg)} mg/วัน` : '-',
+          cappedReasons, warnings, activeWtType: 'ตามอายุ', dosingWt: null, isObese,
+          availableObeseOptions: []
+        };
+      }
+
+      if (tbwKg === null || tbwKg <= 0) return { needWeight: true, warnings, activeWtType, dosingWt: null, isObese, availableObeseOptions: [] };
+
+      const freq = drug.freqPerDay || 3;
+      let rawMin = 0, rawMax = 0;
+      if (drug.mode === 'mg_kg_dose') {
+        rawMin = drug.minDose * dosingWt;
+        rawMax = drug.maxDose * dosingWt;
+      } else {
+        rawMin = (drug.minDose * dosingWt) / freq;
+        rawMax = (drug.maxDose * dosingWt) / freq;
+      }
+
+      let effMaxSingle = drug.maxSingleMg > 0 ? drug.maxSingleMg : Infinity;
+      let effMaxDaily = drug.maxDailyMg > 0 ? drug.maxDailyMg : Infinity;
+      if (drug.maxDailyMgKg > 0) effMaxDaily = Math.min(effMaxDaily, drug.maxDailyMgKg * dosingWt);
+
+      if (drug.ageBandsMax && totalMonths !== null) {
+        const cap = drug.ageBandsMax.find((b) => totalMonths <= b.maxMonths);
+        if (cap) {
+          effMaxSingle = Math.min(effMaxSingle, cap.maxSingleMg);
+          effMaxDaily = Math.min(effMaxDaily, cap.maxDayMg);
+        }
+      }
+
+      let finalMin = rawMin, finalMax = rawMax;
+      if (rawMax > effMaxSingle) {
+        cappedReasons.push(`ไม่เกิน ${fmt(effMaxSingle)} mg/ครั้ง`);
+        finalMax = effMaxSingle;
+        if (finalMin > effMaxSingle) finalMin = effMaxSingle;
+      }
+      if (drug.mode !== 'mg_kg_dose' && rawMax * freq > effMaxDaily) {
+        const capPerDose = effMaxDaily / freq;
+        if (capPerDose < finalMax) {
+          cappedReasons.push(`ไม่เกิน ${fmt(effMaxDaily)} mg/วัน`);
+          finalMax = capPerDose;
+          if (finalMin > capPerDose) finalMin = capPerDose;
+        }
+      } else if (drug.id === 'para' && Number.isFinite(effMaxDaily) && rawMax * (drug.maxDosesPerDay || 5) > effMaxDaily) {
+        warnings.push({ type: 'warn', text: `ครบ ${drug.maxDosesPerDay || 5} ครั้ง/วัน จะเกิน ${fmt(effMaxDaily)} mg/วัน` });
+      }
+
+      const maxParts = [];
+      if (Number.isFinite(effMaxSingle)) maxParts.push(`${fmt(effMaxSingle)} mg/ครั้ง`);
+      if (Number.isFinite(effMaxDaily)) maxParts.push(`${fmt(effMaxDaily)} mg/วัน`);
+
+      return {
+        needWeight: false, needAge: false,
+        isRange: Math.abs(finalMax - finalMin) > 0.01,
+        minSingleMg: finalMin, maxSingleMg: finalMax,
+        minMl: finalMin / conc, maxMl: finalMax / conc,
+        freqLabel: drug.freqLabel,
+        maxLimitText: maxParts.length ? maxParts.join(' • ') : 'ไม่ระบุ',
+        cappedReasons, warnings,
+        activeWtType, dosingWt, isObese,
+        availableObeseOptions: (isObese && drug.obeseOptions && drug.obeseOptions.length > 1) ? drug.obeseOptions : []
+      };
+    }
+
+    // =========================================================================
+    // 6. RENDERING
+    // =========================================================================
+    function renderTabs() {
+      const isCalc = state.activeTab === 'calc';
+      document.getElementById('tab-calc').classList.toggle('active', isCalc);
+      document.getElementById('tab-manage').classList.toggle('active', !isCalc);
+      document.getElementById('view-calc').classList.toggle('hidden', !isCalc);
+      document.getElementById('view-manage').classList.toggle('hidden', isCalc);
+    }
+
+    function renderPatientHelpers(growth) {
+      const w = parseFloat(state.weight);
+      document.querySelectorAll('[data-quick-wt]').forEach((b) => b.classList.toggle('active', !Number.isNaN(w) && Number(b.dataset.quickWt) === w));
+      document.querySelectorAll('[data-sex]').forEach((b) => b.classList.toggle('active', b.dataset.sex === state.sex));
+
+      const strip = document.getElementById('bmi-strip');
+      if (!growth) {
+        strip.classList.add('hidden');
+        return;
+      }
+      strip.classList.remove('hidden', 'ok', 'warn', 'danger');
+      strip.classList.add(growth.status === 'obese' ? 'danger' : growth.status === 'overweight' ? 'warn' : 'ok');
+
+      strip.innerHTML = `
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <span class="bmi-badge">${escapeHtml(growth.label)}</span>
+          <span>BMI <strong>${fmt(growth.bmi, 1)}</strong> (P50=${fmt(growth.ref.sd0, 1)})</span>
+          ${growth.reason ? `<span style="opacity:0.85;">• ${escapeHtml(growth.reason)}</span>` : ''}
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:6px;">
+          <span>IBW <strong>${fmt(growth.ibw, 1)}</strong> (${fmt(growth.pIbw, 0)}%)</span>
+          <span>• Adj(0.4) <strong>${fmt(growth.adj04, 1)}</strong></span>
+          <span>• Adj(0.3) <strong>${fmt(growth.adj03, 1)}</strong></span>
+        </div>
+      `;
+    }
+
+    function renderDrugGrid() {
+      const q = state.search.trim().toLowerCase();
+      const filtered = state.drugs.filter((d) => !q || [d.name, d.shortAlias, d.category].join(' ').toLowerCase().includes(q));
+      const selectedCount = state.selectedDrugIds.filter((id) => state.drugs.some((d) => d.id === id)).length;
+      document.getElementById('drug-count').textContent = `เลือกแล้ว ${selectedCount} ตัว`;
+
+      const grid = document.getElementById('drug-grid');
+      if (filtered.length === 0) {
+        grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;color:var(--muted);font-size:0.82rem;padding:10px;">ไม่พบยาที่ค้นหา</div>`;
+        return;
+      }
+
+      grid.innerHTML = filtered.map((d) => {
+        const sIdx = state.selectedStrengthIdx[d.id] || 0;
+        const st = d.strengths[sIdx] || d.strengths[0];
+        const active = state.selectedDrugIds.includes(d.id);
+        return `
+          <button type="button" class="drug-card ${active ? 'active' : ''}" data-select-drug="${escapeHtml(d.id)}" aria-pressed="${active}">
+            <div class="drug-card-name">
+              <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(d.name)}</span>
+              <span class="drug-check" aria-hidden="true">✓</span>
+            </div>
+            <div class="drug-card-str">${escapeHtml(st.label.replace(' (Ext.)',''))}</div>
+          </button>
+        `;
+      }).join('');
+
+      grid.querySelectorAll('[data-select-drug]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.selectDrug;
+          state.selectedDrugIds = state.selectedDrugIds.includes(id)
+            ? state.selectedDrugIds.filter((x) => x !== id)
+            : [...state.selectedDrugIds, id];
+          renderDrugGrid();
+          renderResult();
+        });
+      });
+    }
+
+    function renderSingleResultCard(drug, tbwKg, totalMonths, growth) {
+      const sIdx = state.selectedStrengthIdx[drug.id] || 0;
+      const strength = drug.strengths[sIdx] || drug.strengths[0];
+      const res = calculateDrugDose(drug, tbwKg, totalMonths, strength, growth);
+
+      const wtPillText = res.activeWtType === 'ตามอายุ'
+        ? 'ตามอายุ'
+        : `${wtTypeLabel(res.activeWtType)}${res.dosingWt !== null ? ` ${fmt(res.dosingWt, 1)} kg` : ''}`;
+
+      const strBtns = drug.strengths.length > 1
+        ? drug.strengths.map((s, idx) => `<button type="button" class="tiny-chip ${idx === sIdx ? 'active' : ''}" data-str-drug="${escapeHtml(drug.id)}" data-select-str="${idx}">${escapeHtml(s.label)}</button>`).join('')
+        : '';
+
+      const wtBtns = (res.availableObeseOptions && res.availableObeseOptions.length > 1)
+        ? res.availableObeseOptions.map((opt) => `<button type="button" class="tiny-chip ${opt === res.activeWtType ? 'obese-active' : ''}" data-wt-drug="${escapeHtml(drug.id)}" data-select-wt="${opt}">ใช้ ${wtTypeLabel(opt)}</button>`).join('')
+        : '';
+
+      const switchRow = (strBtns || wtBtns)
+        ? `<div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:4px;">${strBtns}${wtBtns}</div>`
+        : '';
+
+      const headHtml = `
+        <div class="result-header">
+          <div style="min-width:0;display:flex;align-items:baseline;flex-wrap:wrap;gap:4px;">
+            <span class="result-drug-name">${escapeHtml(drug.name)}</span>
+            <span class="tiny-str">${escapeHtml(strength.label)}</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
+            <span class="wt-pill ${res.isObese && res.activeWtType !== 'TBW' && res.activeWtType !== 'ตามอายุ' ? 'obese' : ''}">${escapeHtml(wtPillText)}</span>
+            <button type="button" class="btn-remove-card" data-unselect-drug="${escapeHtml(drug.id)}" aria-label="นำออก">×</button>
+          </div>
+        </div>
+        ${switchRow}
+      `;
+
+      if (res.needWeight) return `<article class="card result-card">${headHtml}<div style="font-size:0.78rem;color:var(--muted);">กรอก <strong>น้ำหนัก (kg)</strong> เพื่อคำนวณ</div></article>`;
+      if (res.needAge) return `<article class="card result-card">${headHtml}<div style="font-size:0.78rem;color:var(--muted);">กรอก <strong>อายุ (ปี / เดือน)</strong> เพื่อคำนวณ</div></article>`;
+
+      const mgNum = res.isRange ? `${fmt(res.minSingleMg, 1)}–${fmt(res.maxSingleMg, 1)}` : fmt(res.maxSingleMg, 1);
+      const mlNum = res.isRange ? `${fmt(res.minMl, 2)}–${fmt(res.maxMl, 2)}` : fmt(res.maxMl, 2);
+      const syringe = res.isRange ? `${roundSyringe(res.minMl)}–${roundSyringe(res.maxMl)} mL` : `${roundSyringe(res.maxMl)} mL`;
+
+      const capped = res.cappedReasons.length > 0
+        ? `<div class="alert alert-danger"><span>⚠</span><div><strong>ถึง Max Dose:</strong> ${res.cappedReasons.map(escapeHtml).join(' • ')}</div></div>`
+        : '';
+      const warns = res.warnings.map((w) => `<div class="alert ${w.type === 'danger' ? 'alert-danger' : 'alert-warn'}"><span>${w.type === 'danger' ? '⛔' : '⚠'}</span><div>${escapeHtml(w.text)}</div></div>`).join('');
+
+      return `
+        <article class="card result-card">
+          ${headHtml}
+          <div class="dose-flow">
+            <div class="dose-pair">
+              <div class="dose-mg-main">${mgNum}<span>mg/ครั้ง</span></div>
+              <span class="dose-arrow">→</span>
+              <div class="dose-ml-sub">${mlNum}<span>mL</span></div>
+            </div>
+            <div class="dose-freq-inline">${escapeHtml(res.freqLabel)}</div>
+          </div>
+          <div class="dose-meta-line">
+            <span>ดูด ≈ <strong>${syringe}</strong></span>
+            <span>• Max: ${escapeHtml(res.maxLimitText)}</span>
+            ${drug.mode !== 'age_only' ? `<span>• สูตร: ${drug.minDose === drug.maxDose ? fmt(drug.minDose) : `${fmt(drug.minDose)}–${fmt(drug.maxDose)}`} ${drug.mode === 'mg_kg_dose' ? 'mg/kg/ครั้ง' : 'mg/kg/วัน'}</span>` : ''}
+          </div>
+          ${capped}${warns}
+        </article>
+      `;
+    }
+
+    function renderResult() {
+      const box = document.getElementById('result-section');
+      const tbwKg = state.weight !== '' && !Number.isNaN(parseFloat(state.weight)) ? parseFloat(state.weight) : null;
+      const heightCm = state.height !== '' && !Number.isNaN(parseFloat(state.height)) ? parseFloat(state.height) : null;
+      const totalMonths = getTotalMonths();
+      const growth = evaluateGrowth(tbwKg, heightCm, totalMonths, state.sex);
+
+      renderPatientHelpers(growth);
+
+      const selected = state.selectedDrugIds.map((id) => state.drugs.find((d) => d.id === id)).filter(Boolean);
+      if (selected.length === 0) {
+        box.innerHTML = `<div class="card" style="text-align:center;color:var(--muted);font-size:0.84rem;padding:14px;">แตะเลือกรายการยาด้านบนเพื่อแสดงผลลัพธ์</div>`;
+        return;
+      }
+
+      const bar = `
+        <div class="result-summary-bar">
+          <span>3. ผลลัพธ์ (${selected.length} ตัว)</span>
+          <span style="font-size:0.72rem;color:var(--muted);font-weight:600;">${
+            growth ? `เกณฑ์เด็กไทย: ${growth.status === 'obese' ? 'อ้วน (ปรับน้ำหนักอัตโนมัติ)' : growth.label}` : 'ใช้น้ำหนักจริง (TBW)'
+          }</span>
+        </div>
+      `;
+
+      box.innerHTML = bar + selected.map((d) => renderSingleResultCard(d, tbwKg, totalMonths, growth)).join('');
+
+      box.querySelectorAll('[data-str-drug]').forEach((b) => {
+        b.addEventListener('click', () => {
+          state.selectedStrengthIdx[b.dataset.strDrug] = Number(b.dataset.selectStr);
+          renderDrugGrid();
+          renderResult();
+        });
+      });
+      box.querySelectorAll('[data-wt-drug]').forEach((b) => {
+        b.addEventListener('click', () => {
+          state.overrideWtType[b.dataset.wtDrug] = b.dataset.selectWt;
+          renderResult();
+        });
+      });
+      box.querySelectorAll('[data-unselect-drug]').forEach((b) => {
+        b.addEventListener('click', () => {
+          state.selectedDrugIds = state.selectedDrugIds.filter((id) => id !== b.dataset.unselectDrug);
+          renderDrugGrid();
+          renderResult();
+        });
+      });
+    }
+
+    function renderManageList() {
+      const list = document.getElementById('manage-list');
+      list.innerHTML = state.drugs.map((d) => {
+        const st = d.strengths[0];
+        const desc = d.mode === 'age_only' ? 'ตามอายุ' : `${d.minDose}–${d.maxDose} ${d.mode === 'mg_kg_dose' ? 'mg/kg/ครั้ง' : 'mg/kg/วัน'}`;
+        return `
+          <div class="manage-item">
+            <div style="min-width:0;">
+              <div style="font-weight:700;font-size:0.88rem;">${escapeHtml(d.name)} <span style="font-size:0.7rem;color:var(--accent-dark);font-weight:600;">[${wtTypeLabel(d.defaultObeseWt || 'TBW')}]</span></div>
+              <div style="font-size:0.72rem;color:var(--muted);">${escapeHtml(st.label)} • ${escapeHtml(desc)}</div>
+            </div>
+            <div class="manage-actions">
+              <button type="button" class="btn-ghost" data-edit-drug="${escapeHtml(d.id)}">แก้</button>
+              <button type="button" class="btn-ghost btn-danger-ghost" data-del-drug="${escapeHtml(d.id)}">ลบ</button>
+            </div>
+          </div>
+        `;
+      }).join('');
+      list.querySelectorAll('[data-edit-drug]').forEach((b) => b.addEventListener('click', () => loadDrugToForm(b.dataset.editDrug)));
+      list.querySelectorAll('[data-del-drug]').forEach((b) => b.addEventListener('click', () => deleteDrug(b.dataset.delDrug)));
+    }
+
+    function loadDrugToForm(id) {
+      const d = state.drugs.find((x) => x.id === id);
+      if (!d) return;
+      const st = d.strengths[0];
+      document.getElementById('edit-id').value = d.id;
+      document.getElementById('f-name').value = d.name;
+      document.getElementById('f-cat').value = d.category || '';
+      document.getElementById('f-basis').value = d.mode === 'mg_kg_dose' ? 'mg_kg_dose' : 'mg_kg_day';
+      document.getElementById('f-obese-wt').value = d.defaultObeseWt || 'TBW';
+      document.getElementById('f-freq').value = d.freqPerDay || 3;
+      document.getElementById('f-min').value = d.minDose ?? 0;
+      document.getElementById('f-max').value = d.maxDose ?? 0;
+      document.getElementById('f-str-mg').value = st.mg;
+      document.getElementById('f-str-ml').value = st.ml;
+      document.getElementById('f-max-dose').value = d.maxSingleMg || '';
+      document.getElementById('f-max-day').value = d.maxDailyMg || '';
+      document.getElementById('f-note').value = d.note || '';
+      document.getElementById('form-heading').textContent = `แก้ไข: ${d.name}`;
+      document.getElementById('btn-save-drug').textContent = 'บันทึกการแก้ไข';
+      document.getElementById('btn-cancel-edit').classList.remove('hidden');
+      document.getElementById('drug-form').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+
+    function resetDrugForm() {
+      document.getElementById('drug-form').reset();
+      document.getElementById('edit-id').value = '';
+      document.getElementById('f-freq').value = 3;
+      document.getElementById('f-obese-wt').value = 'TBW';
+      document.getElementById('form-heading').textContent = 'เพิ่มรายการยาใหม่';
+      document.getElementById('btn-save-drug').textContent = 'บันทึกรายการยา';
+      document.getElementById('btn-cancel-edit').classList.add('hidden');
+    }
+
+    function deleteDrug(id) {
+      if (state.drugs.length <= 1) { showToast('ต้องมียาอย่างน้อย 1 ตัว'); return; }
+      state.drugs = state.drugs.filter((d) => d.id !== id);
+      state.selectedDrugIds = state.selectedDrugIds.filter((x) => x !== id);
+      safeSave(STORAGE_DRUGS_KEY, state.drugs);
+      // =========================================================================
+    // 8. CSV / EXCEL PASTE IMPORT & EXPORT (100% Offline, UTF-8 Thai BOM)
+    // =========================================================================
+    const CSV_HEADERS = [
+      'name', 'category', 'mode', 'min_dose', 'max_dose',
+      'freq_per_day', 'freq_label', 'strength_mg', 'strength_ml',
+      'max_single_mg', 'max_daily_mg', 'obese_wt', 'min_age_months', 'note'
+    ];
+
+    function parseDelimitedLine(line, delim) {
+      const out = [];
+      let cur = '';
+      let inQuotes = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === '"') {
+          if (inQuotes && line[i + 1] === '"') { cur += '"'; i++; }
+          else { inQuotes = !inQuotes; }
+        } else if (ch === delim && !inQuotes) {
+          out.push(cur.trim());
+          cur = '';
+        } else {
+          cur += ch;
+        }
+      }
+      out.push(cur.trim());
+      return out;
+    }
+
+    function setImportStatus(type, msg) {
+      const el = document.getElementById('import-status');
+      el.className = 'alert ' + (type === 'danger' ? 'alert-danger' : 'alert-warn');
+      if (type === 'ok') {
+        el.style.background = 'var(--ok-bg)';
+        el.style.borderColor = 'var(--ok-border)';
+        el.style.color = 'var(--ok-text)';
+      } else {
+        el.style.background = '';
+        el.style.borderColor = '';
+        el.style.color = '';
+      }
+      el.textContent = msg;
+      el.classList.remove('hidden');
+    }
+
+    function importDrugText(rawText) {
+      const cleaned = String(rawText || '').replace(/^\uFEFF/, '').trim();
+      if (!cleaned) { setImportStatus('danger', 'ไม่พบข้อมูลสำหรับนำเข้า'); return; }
+
+      const lines = cleaned.split(/\r?\n/).filter((l) => l.trim().length > 0);
+      if (lines.length === 0) { setImportStatus('danger', 'ไม่พบแถวข้อมูล'); return; }
+
+      const delim = lines[0].includes('\t') ? '\t' : ',';
+      let startIdx = 0;
+      const firstCells = parseDelimitedLine(lines[0], delim).map((c) => c.toLowerCase());
+      const hasHeader = firstCells[0] === 'name' || firstCells[0].includes('ชื่อยา');
+      if (hasHeader) {
+        startIdx = 1;
+        // Skip optional Thai guide row (row 2 from Excel template)
+        if (lines[1]) {
+          const secondCells = parseDelimitedLine(lines[1], delim);
+          if (secondCells[0].includes('ชื่อยา')) startIdx = 2;
+        }
+      }
+
+      let added = 0;
+      let updated = 0;
+      let skipped = 0;
+      const validModes = ['mg_kg_dose', 'mg_kg_day'];
+      const validObese = ['TBW', 'IBW', 'AdjBW_0.4', 'AdjBW_0.3'];
+
+      for (let i = startIdx; i < lines.length; i++) {
+        const cols = parseDelimitedLine(lines[i], delim);
+        const name = (cols[0] || '').trim();
+        if (!name) { skipped++; continue; }
+
+        const category = (cols[1] || 'ยาเด็ก').trim();
+        const modeRaw = (cols[2] || 'mg_kg_dose').trim();
+        const mode = validModes.includes(modeRaw) ? modeRaw : 'mg_kg_dose';
+        const minDose = parseFloat(cols[3]);
+        const maxDoseRaw = parseFloat(cols[4]);
+        const freq = Math.max(1, parseInt(cols[5], 10) || 3);
+        const freqLabel = (cols[6] || `วันละ ${freq} ครั้ง`).trim();
+        const strMg = parseFloat(cols[7]);
+        const strMl = parseFloat(cols[8]);
+        const maxSingleMg = parseFloat(cols[9]) || 0;
+        const maxDailyMg = parseFloat(cols[10]) || 0;
+        const obeseRaw = (cols[11] || 'TBW').trim();
+        const defaultObeseWt = validObese.includes(obeseRaw) ? obeseRaw : 'TBW';
+        const minAgeMonths = parseFloat(cols[12]) || 0;
+        const note = (cols[13] || '').trim();
+
+        if (!Number.isFinite(minDose) || !Number.isFinite(strMg) || !Number.isFinite(strMl) || strMl <= 0) {
+          skipped++;
+          continue;
+        }
+
+        const maxDose = Number.isFinite(maxDoseRaw) ? Math.max(minDose, maxDoseRaw) : minDose;
+        const payload = {
+          name,
+          shortAlias: `${name} ${category}`.toLowerCase(),
+          category,
+          mode,
+          minDose,
+          maxDose,
+          freqPerDay: freq,
+          freqLabel,
+          maxSingleMg,
+          maxDailyMg,
+          minAgeMonths,
+          obeseOptions: [defaultObeseWt, 'TBW'].filter((v, idx, arr) => arr.indexOf(v) === idx),
+          defaultObeseWt,
+          strengths: [{ label: `${fmt(strMg)} mg / ${fmt(strMl)} mL`, mg: strMg, ml: strMl }],
+          note
+        };
+
+        const existIdx = state.drugs.findIndex((d) => d.name.trim().toLowerCase() === name.toLowerCase());
+        if (existIdx >= 0) {
+          const old = state.drugs[existIdx];
+          state.drugs[existIdx] = {
+            ...old,
+            ...payload,
+            id: old.id,
+            strengths: [payload.strengths[0], ...old.strengths.slice(1).filter((s) => s.label !== payload.strengths[0].label)]
+          };
+          updated++;
+        } else {
+          state.drugs.push({ id: 'drug_' + Date.now() + '_' + i, ...payload });
+          added++;
+        }
+      }
+
+      if (added + updated === 0) {
+        setImportStatus('danger', `ไม่สามารถนำเข้าได้ (ข้ามไป ${skipped} แถว) — ตรวจสอบคอลัมน์ตัวเลข ต่ำสุด, ความแรง(mg), ปริมาตร(mL)`);
+        return;
+      }
+
+      safeSave(STORAGE_DRUGS_KEY, state.drugs);
+      renderAll();
+      setImportStatus('ok', `นำเข้าสำเร็จ: เพิ่มใหม่ ${added} ตัว, อัปเดต ${updated} ตัว${skipped > 0 ? ` (ข้าม ${skipped} แถว)` : ''}`);
+      showToast(`นำเข้ายา ${added + updated} ตัวแล้ว`);
+    }
+
+    function csvEscape(v) {
+      const str = String(v ?? '');
+      return /[",\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+    }
+
+    function downloadCsv(filename, rows) {
+      const csvContent = '\uFEFF' + rows.map((r) => r.map(csvEscape).join(',')).join('\r\n');
+      const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    document.getElementById('input-csv-file').addEventListener('change', (e) => {
+      const file = e.target.files && e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => importDrugText(reader.result);
+      reader.onerror = () => setImportStatus('danger', 'อ่านไฟล์ไม่สำเร็จ กรุณาลองอีกครั้ง');
+      reader.readAsText(file, 'utf-8');
+      e.target.value = '';
+    });
+
+    document.getElementById('btn-import-paste').addEventListener('click', () => {
+      const box = document.getElementById('paste-csv-box');
+      importDrugText(box.value);
+    });
+
+    document.getElementById('btn-export-csv').addEventListener('click', () => {
+      const rows = [CSV_HEADERS];
+      state.drugs.forEach((d) => {
+        const st = d.strengths[0] || { mg: 0, ml: 5 };
+        rows.push([
+          d.name, d.category || '', d.mode === 'mg_kg_dose' ? 'mg_kg_dose' : 'mg_kg_day',
+          d.minDose ?? 0, d.maxDose ?? d.minDose ?? 0, d.freqPerDay || 3, d.freqLabel || '',
+          st.mg, st.ml, d.maxSingleMg || '', d.maxDailyMg || '', d.defaultObeseWt || 'TBW',
+          d.minAgeMonths || 0, d.note || ''
+        ]);
+      });
+      downloadCsv('pediatric_drugs_export.csv', rows);
+      showToast('ส่งออกไฟล์ CSV แล้ว');
+    });
+
+    document.getElementById('btn-dl-template').addEventListener('click', () => {
+      const rows = [
+        CSV_HEADERS,
+        ['ชื่อยา*', 'กลุ่มยา', 'วิธีคำนวณ*', 'ต่ำสุด(mg/kg)*', 'สูงสุด(mg/kg)*', 'ครั้ง/วัน*', 'วิธีใช้แสดงผล', 'ความแรง(mg)*', 'ต่อปริมาตร(mL)*', 'Max/ครั้ง(mg)', 'Max/วัน(mg)', 'นน.เด็กอ้วน*', 'อายุขั้นต่ำ(ด.)', 'คำแนะนำ/ข้อควรระวัง'],
+        ['Cetirizine', 'แก้แพ้', 'mg_kg_dose', 0.25, 0.25, 1, 'วันละ 1 ครั้ง', 5, 5, 10, 10, 'TBW', 6, 'ตัวอย่างแถวใหม่ (ลบหรือแก้ได้)']
+      ];
+      downloadCsv('drug_import_template.csv', rows);
+      showToast('ดาวน์โหลด Template CSV แล้ว');
+    });
+
+    renderAll();
+      showToast('ลบรายการยาแล้ว');
+    }
+
+    function renderAll() { applyPrefs(); renderTabs(); renderDrugGrid(); renderResult(); renderManageList(); }
+
+    // =========================================================================
+    // 7. EVENTS
+    // =========================================================================
+    document.getElementById('tab-calc').addEventListener('click', () => { state.activeTab = 'calc'; renderTabs(); });
+    document.getElementById('tab-manage').addEventListener('click', () => { state.activeTab = 'manage'; renderTabs(); });
+
+    const wtInput = document.getElementById('input-weight');
+    const yrInput = document.getElementById('input-years');
+    const moInput = document.getElementById('input-months');
+    const htInput = document.getElementById('input-height');
+
+    wtInput.addEventListener('input', () => { state.weight = wtInput.value; renderResult(); });
+    yrInput.addEventListener('input', () => { state.years = yrInput.value; renderResult(); });
+    moInput.addEventListener('input', () => { state.months = moInput.value; renderResult(); });
+    htInput.addEventListener('input', () => { state.height = htInput.value; renderResult(); });
+
+    document.getElementById('wt-minus').addEventListener('click', () => {
+      const next = Math.max(0, Math.round(((parseFloat(state.weight) || 0) - 0.5) * 10) / 10);
+      state.weight = next > 0 ? String(next) : ''; wtInput.value = state.weight; renderResult();
+    });
+    document.getElementById('wt-plus').addEventListener('click', () => {
+      const next = Math.min(200, Math.round(((parseFloat(state.weight) || 0) + 0.5) * 10) / 10);
+      state.weight = String(next); wtInput.value = state.weight; renderResult();
+    });
+
+    document.querySelectorAll('[data-sex]').forEach((b) => {
+      b.addEventListener('click', () => { state.sex = b.dataset.sex; renderResult(); });
+    });
+
+    document.querySelectorAll('[data-quick-wt]').forEach((b) => {
+      b.addEventListener('click', () => { state.weight = b.dataset.quickWt; wtInput.value = state.weight; renderResult(); });
+    });
+
+    document.getElementById('btn-clear').addEventListener('click', () => {
+      state.weight = ''; state.years = ''; state.months = ''; state.height = ''; state.overrideWtType = {};
+      wtInput.value = ''; yrInput.value = ''; moInput.value = ''; htInput.value = '';
+      renderResult();
+      showToast('ล้างค่าผู้ป่วยแล้ว');
+    });
+
+    document.getElementById('btn-clear-drugs').addEventListener('click', () => {
+      state.selectedDrugIds = []; renderDrugGrid(); renderResult(); showToast('ล้างรายการยาที่เลือกแล้ว');
+    });
+
+    document.getElementById('drug-search').addEventListener('input', (e) => { state.search = e.target.value; renderDrugGrid(); });
+
+    document.querySelectorAll('.theme-dot').forEach((b) => {
+      b.addEventListener('click', () => { state.prefs.theme = b.dataset.setTheme; safeSave(STORAGE_PREFS_KEY, state.prefs); applyPrefs(); });
+    });
+    document.querySelectorAll('[data-set-scale]').forEach((b) => {
+      b.addEventListener('click', () => { state.prefs.scale = Number(b.dataset.setScale); safeSave(STORAGE_PREFS_KEY, state.prefs); applyPrefs(); });
+    });
+
+    document.getElementById('btn-cancel-edit').addEventListener('click', resetDrugForm);
+    document.getElementById('btn-reset-drugs').addEventListener('click', () => {
+      state.drugs = JSON.parse(JSON.stringify(DEFAULT_DRUGS));
+      state.selectedDrugIds = ['para']; state.selectedStrengthIdx = {}; state.overrideWtType = {};
+      safeSave(STORAGE_DRUGS_KEY, state.drugs);
+      resetDrugForm(); renderAll(); showToast('คืนค่ายาเริ่มต้น 13 ตัวแล้ว');
+    });
+
+    document.getElementById('drug-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const editId = document.getElementById('edit-id').value;
+      const mg = parseFloat(document.getElementById('f-str-mg').value);
+      const ml = parseFloat(document.getElementById('f-str-ml').value);
+      const freq = parseInt(document.getElementById('f-freq').value, 10) || 3;
+      const minD = parseFloat(document.getElementById('f-min').value) || 0;
+      const maxD = Math.max(minD, parseFloat(document.getElementById('f-max').value) || minD);
+      const obeseWt = document.getElementById('f-obese-wt').value;
+
+      const payload = {
+        id: editId || 'drug_' + Date.now(),
+        name: document.getElementById('f-name').value.trim(),
+        shortAlias: document.getElementById('f-cat').value.trim(),
+        category: document.getElementById('f-cat').value.trim() || 'ยาเด็ก',
+        mode: document.getElementById('f-basis').value,
+        minDose: minD, maxDose: maxD, freqPerDay: freq, freqLabel: `วันละ ${freq} ครั้ง`,
+        maxSingleMg: parseFloat(document.getElementById('f-max-dose').value) || 0,
+        maxDailyMg: parseFloat(document.getElementById('f-max-day').value) || 0,
+        minAgeMonths: 0,
+        obeseOptions: [obeseWt, 'TBW'].filter((v, i, a) => a.indexOf(v) === i),
+        defaultObeseWt: obeseWt,
+        strengths: [{ label: `${fmt(mg)} mg / ${fmt(ml)} mL`, mg, ml }],
+        note: document.getElementById('f-note').value.trim()
+      };
+
+      if (editId) {
+        const idx = state.drugs.findIndex((d) => d.id === editId);
+        if (idx >= 0) {
+          const old = state.drugs[idx];
+          state.drugs[idx] = { ...old, ...payload, strengths: [payload.strengths[0], ...old.strengths.slice(1)] };
+        }
+        showToast(`อัปเดต ${payload.name} แล้ว`);
+      } else {
+        state.drugs.push(payload);
+        if (!state.selectedDrugIds.includes(payload.id)) state.selectedDrugIds.push(payload.id);
+        showToast(`เพิ่ม ${payload.name} แล้ว`);
+      }
+      safeSave(STORAGE_DRUGS_KEY, state.drugs);
+      resetDrugForm(); renderAll();
+    });
+
+    renderAll();
+  </script>
+</body>
+</html>
