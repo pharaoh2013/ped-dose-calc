@@ -352,6 +352,91 @@
       text-overflow: ellipsis;
     }
 
+    .drug-card-foot {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 4px;
+    }
+
+    .star-btn {
+      border: 0;
+      background: transparent;
+      color: #cbd5e1;
+      font-size: 0.9rem;
+      line-height: 1;
+      padding: 0 1px;
+      cursor: pointer;
+      flex-shrink: 0;
+      transition: transform 0.12s ease, color 0.12s ease;
+    }
+
+    .star-btn:active { transform: scale(1.22); }
+    .star-btn.fav { color: #f59e0b; }
+
+    .filter-pills {
+      display: inline-flex;
+      gap: 4px;
+      align-items: center;
+    }
+
+    .btn-move {
+      border: 1px solid var(--border);
+      background: #f8fafc;
+      color: var(--text);
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
+      font-size: 0.78rem;
+      font-weight: 700;
+      cursor: pointer;
+      display: grid;
+      place-items: center;
+      padding: 0;
+    }
+
+    .btn-move:disabled { opacity: 0.35; cursor: not-allowed; }
+    .btn-move:not(:disabled):active { transform: scale(0.92); background: var(--accent-soft); }
+
+    .drag-handle {
+      width: 24px;
+      height: 30px;
+      display: grid;
+      place-items: center;
+      color: #94a3b8;
+      font-size: 1.05rem;
+      line-height: 1;
+      cursor: grab;
+      touch-action: none;
+      user-select: none;
+      flex-shrink: 0;
+      border-radius: 6px;
+    }
+
+    .drag-handle:active { cursor: grabbing; color: var(--accent); background: var(--accent-soft); }
+
+    .manage-item {
+      transition: background 0.12s ease, transform 0.12s ease, box-shadow 0.12s ease;
+    }
+
+    .manage-item.dragging {
+      background: var(--accent-tint);
+      border-radius: 10px;
+      box-shadow: 0 8px 20px -8px rgba(15, 23, 42, 0.25);
+      outline: 1.5px solid var(--accent);
+      opacity: 0.96;
+      position: relative;
+      z-index: 20;
+    }
+
+    .manage-item.drop-above {
+      box-shadow: inset 0 3px 0 0 var(--accent);
+    }
+
+    .manage-item.drop-below {
+      box-shadow: inset 0 -3px 0 0 var(--accent);
+    }
+
     .drug-check {
       width: 15px;
       height: 15px;
@@ -659,8 +744,14 @@
       </section>
 
       <section class="card" style="margin-top: 8px;">
-        <div class="card-title-row">
-          <h2 class="card-title">2. เลือกรายการยา</h2>
+        <div class="card-title-row" style="flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+            <h2 class="card-title">2. เลือกรายการยา</h2>
+            <div class="filter-pills" role="group" aria-label="กรองรายการยา">
+              <button id="filter-all" type="button" class="chip active">ทั้งหมด</button>
+              <button id="filter-fav" type="button" class="chip">★ ใช้บ่อย (0)</button>
+            </div>
+          </div>
           <div style="display:flex;align-items:center;gap:6px;">
             <span id="drug-count" style="font-size:0.74rem;color:var(--accent-dark);font-weight:700;">เลือกแล้ว 1 ตัว</span>
             <button id="btn-clear-drugs" class="btn-ghost" type="button">ล้างที่เลือก</button>
@@ -807,10 +898,14 @@
       </section>
 
       <section class="card" style="margin-top:8px;">
-        <div class="card-title-row">
-          <h2 class="card-title">ฐานข้อมูลยาในแอป (13 รายการเริ่มต้น)</h2>
-          <button id="btn-reset-drugs" class="btn-ghost" type="button">คืนค่าเริ่มต้น</button>
+        <div class="card-title-row" style="flex-wrap:wrap;">
+          <h2 class="card-title">เรียงลำดับ / จัดการยา</h2>
+          <div style="display:flex;gap:5px;">
+            <button id="btn-sort-az" class="btn-ghost" type="button">เรียง A–Z</button>
+            <button id="btn-reset-drugs" class="btn-ghost" type="button">คืนค่าเริ่มต้น</button>
+          </div>
         </div>
+        <p style="margin:0 0 6px;font-size:0.72rem;color:var(--muted);">กดค้างลากที่ไอคอน <strong>≡</strong> (หรือใช้ปุ่ม <strong>↑ / ↓</strong>) เพื่อเลื่อนเรียงลำดับยา และกด <strong>★</strong> เพื่อปักหมุดไว้ในหน้า "ใช้บ่อย"</p>
         <div id="manage-list"></div>
       </section>
     </main>
@@ -1118,6 +1213,7 @@
     // =========================================================================
     const STORAGE_DRUGS_KEY = 'pediatric_calc_drugs_v2';
     const STORAGE_PREFS_KEY = 'pediatric_calc_prefs_v1';
+    const STORAGE_FAVS_KEY = 'pediatric_calc_favs_v1';
 
     function safeLoad(key, fallback) {
       try { const r = localStorage.getItem(key); return r ? JSON.parse(r) : fallback; }
@@ -1126,15 +1222,20 @@
     function safeSave(key, val) {
       try { localStorage.setItem(key, JSON.stringify(val)); } catch (e) {}
     }
+    function sortDrugsAZ(list) {
+      return [...list].sort((a, b) => String(a.name || '').localeCompare(String(b.name || ''), 'en', { sensitivity: 'base' }));
+    }
 
     let state = {
       activeTab: 'calc',
       weight: '', years: '', months: '', height: '', sex: 'boy',
       search: '',
+      drugFilter: 'all', // 'all' | 'fav'
       selectedDrugIds: ['para'],
       selectedStrengthIdx: {},
       overrideWtType: {}, // per-drug manual override when obese
-      drugs: safeLoad(STORAGE_DRUGS_KEY, JSON.parse(JSON.stringify(DEFAULT_DRUGS))),
+      drugs: safeLoad(STORAGE_DRUGS_KEY, sortDrugsAZ(JSON.parse(JSON.stringify(DEFAULT_DRUGS)))),
+      favIds: safeLoad(STORAGE_FAVS_KEY, ['para', 'ibu', 'amoxi']),
       prefs: safeLoad(STORAGE_PREFS_KEY, { theme: 'teal', scale: 1 })
     };
 
@@ -1318,15 +1419,40 @@
       `;
     }
 
+    function toggleFav(id) {
+      if (state.favIds.includes(id)) {
+        state.favIds = state.favIds.filter((x) => x !== id);
+      } else {
+        state.favIds = [...state.favIds, id];
+      }
+      safeSave(STORAGE_FAVS_KEY, state.favIds);
+      renderDrugGrid();
+      renderManageList();
+    }
+
     function renderDrugGrid() {
       const q = state.search.trim().toLowerCase();
-      const filtered = state.drugs.filter((d) => !q || [d.name, d.shortAlias, d.category].join(' ').toLowerCase().includes(q));
+      const validFavCount = state.favIds.filter((id) => state.drugs.some((d) => d.id === id)).length;
+      const favBtn = document.getElementById('filter-fav');
+      const allBtn = document.getElementById('filter-all');
+      allBtn.classList.toggle('active', state.drugFilter === 'all');
+      favBtn.classList.toggle('active', state.drugFilter === 'fav');
+      favBtn.textContent = `★ ใช้บ่อย (${validFavCount})`;
+
+      const filtered = state.drugs.filter((d) => {
+        if (state.drugFilter === 'fav' && !state.favIds.includes(d.id)) return false;
+        if (!q) return true;
+        return [d.name, d.shortAlias, d.category].join(' ').toLowerCase().includes(q);
+      });
       const selectedCount = state.selectedDrugIds.filter((id) => state.drugs.some((d) => d.id === id)).length;
       document.getElementById('drug-count').textContent = `เลือกแล้ว ${selectedCount} ตัว`;
 
       const grid = document.getElementById('drug-grid');
       if (filtered.length === 0) {
-        grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;color:var(--muted);font-size:0.82rem;padding:10px;">ไม่พบยาที่ค้นหา</div>`;
+        const emptyMsg = state.drugFilter === 'fav'
+          ? 'ยังไม่มีรายการยาที่ติดดาว กดแท็บ "ทั้งหมด" แล้วแตะ ☆ เพื่อเพิ่มยาที่ใช้บ่อยครับ'
+          : 'ไม่พบยาที่ค้นหา';
+        grid.innerHTML = `<div style="grid-column:1/-1;text-align:center;color:var(--muted);font-size:0.8rem;padding:10px;">${emptyMsg}</div>`;
         return;
       }
 
@@ -1334,25 +1460,40 @@
         const sIdx = state.selectedStrengthIdx[d.id] || 0;
         const st = d.strengths[sIdx] || d.strengths[0];
         const active = state.selectedDrugIds.includes(d.id);
+        const isFav = state.favIds.includes(d.id);
         return `
-          <button type="button" class="drug-card ${active ? 'active' : ''}" data-select-drug="${escapeHtml(d.id)}" aria-pressed="${active}">
+          <div class="drug-card ${active ? 'active' : ''}" role="button" tabindex="0" data-select-drug="${escapeHtml(d.id)}" aria-pressed="${active}">
             <div class="drug-card-name">
               <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(d.name)}</span>
               <span class="drug-check" aria-hidden="true">✓</span>
             </div>
-            <div class="drug-card-str">${escapeHtml(st.label.replace(' (Ext.)',''))}</div>
-          </button>
+            <div class="drug-card-foot">
+              <span class="drug-card-str">${escapeHtml(st.label.replace(' (Ext.)',''))}</span>
+              <button type="button" class="star-btn ${isFav ? 'fav' : ''}" data-fav-drug="${escapeHtml(d.id)}" aria-label="${isFav ? 'เอาดาวออก' : 'ติดดาวใช้บ่อย'}">${isFav ? '★' : '☆'}</button>
+            </div>
+          </div>
         `;
       }).join('');
 
-      grid.querySelectorAll('[data-select-drug]').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const id = btn.dataset.selectDrug;
+      grid.querySelectorAll('[data-fav-drug]').forEach((star) => {
+        star.addEventListener('click', (e) => {
+          e.stopPropagation();
+          toggleFav(star.dataset.favDrug);
+        });
+      });
+
+      grid.querySelectorAll('[data-select-drug]').forEach((card) => {
+        const toggleSel = () => {
+          const id = card.dataset.selectDrug;
           state.selectedDrugIds = state.selectedDrugIds.includes(id)
             ? state.selectedDrugIds.filter((x) => x !== id)
             : [...state.selectedDrugIds, id];
           renderDrugGrid();
           renderResult();
+        };
+        card.addEventListener('click', toggleSel);
+        card.addEventListener('keydown', (e) => {
+          if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleSel(); }
         });
       });
     }
@@ -1473,26 +1614,120 @@
       });
     }
 
+    function moveDrug(idx, dir) {
+      const target = idx + dir;
+      if (target < 0 || target >= state.drugs.length) return;
+      const arr = [...state.drugs];
+      const [item] = arr.splice(idx, 1);
+      arr.splice(target, 0, item);
+      state.drugs = arr;
+      safeSave(STORAGE_DRUGS_KEY, state.drugs);
+      renderDrugGrid();
+      renderManageList();
+    }
+
     function renderManageList() {
       const list = document.getElementById('manage-list');
-      list.innerHTML = state.drugs.map((d) => {
+      list.innerHTML = state.drugs.map((d, idx) => {
         const st = d.strengths[0];
         const desc = d.mode === 'age_only' ? 'ตามอายุ' : `${d.minDose}–${d.maxDose} ${d.mode === 'mg_kg_dose' ? 'mg/kg/ครั้ง' : 'mg/kg/วัน'}`;
+        const isFav = state.favIds.includes(d.id);
         return `
-          <div class="manage-item">
-            <div style="min-width:0;">
-              <div style="font-weight:700;font-size:0.88rem;">${escapeHtml(d.name)} <span style="font-size:0.7rem;color:var(--accent-dark);font-weight:600;">[${wtTypeLabel(d.defaultObeseWt || 'TBW')}]</span></div>
-              <div style="font-size:0.72rem;color:var(--muted);">${escapeHtml(st.label)} • ${escapeHtml(desc)}</div>
+          <div class="manage-item" data-drag-idx="${idx}">
+            <div style="min-width:0;display:flex;align-items:center;gap:5px;">
+              <span class="drag-handle" data-drag-handle="${idx}" title="ลากเพื่อเรียงลำดับ" aria-label="ลากเพื่อเรียงลำดับ">≡</span>
+              <button type="button" class="star-btn ${isFav ? 'fav' : ''}" data-manage-fav="${escapeHtml(d.id)}" style="font-size:1.05rem;" aria-label="ติดดาว">${isFav ? '★' : '☆'}</button>
+              <div style="min-width:0;">
+                <div style="font-weight:700;font-size:0.86rem;">${escapeHtml(d.name)} <span style="font-size:0.68rem;color:var(--accent-dark);font-weight:600;">[${wtTypeLabel(d.defaultObeseWt || 'TBW')}]</span></div>
+                <div style="font-size:0.7rem;color:var(--muted);">${escapeHtml(st.label)} • ${escapeHtml(desc)}</div>
+              </div>
             </div>
             <div class="manage-actions">
+              <button type="button" class="btn-move" data-move-up="${idx}" ${idx === 0 ? 'disabled' : ''} aria-label="เลื่อนขึ้น">↑</button>
+              <button type="button" class="btn-move" data-move-dn="${idx}" ${idx === state.drugs.length - 1 ? 'disabled' : ''} aria-label="เลื่อนลง">↓</button>
               <button type="button" class="btn-ghost" data-edit-drug="${escapeHtml(d.id)}">แก้</button>
               <button type="button" class="btn-ghost btn-danger-ghost" data-del-drug="${escapeHtml(d.id)}">ลบ</button>
             </div>
           </div>
         `;
       }).join('');
+      list.querySelectorAll('[data-manage-fav]').forEach((b) => b.addEventListener('click', () => toggleFav(b.dataset.manageFav)));
+      list.querySelectorAll('[data-move-up]').forEach((b) => b.addEventListener('click', () => moveDrug(Number(b.dataset.moveUp), -1)));
+      list.querySelectorAll('[data-move-dn]').forEach((b) => b.addEventListener('click', () => moveDrug(Number(b.dataset.moveDn), 1)));
       list.querySelectorAll('[data-edit-drug]').forEach((b) => b.addEventListener('click', () => loadDrugToForm(b.dataset.editDrug)));
       list.querySelectorAll('[data-del-drug]').forEach((b) => b.addEventListener('click', () => deleteDrug(b.dataset.delDrug)));
+      bindManageDragDrop(list);
+    }
+
+    function bindManageDragDrop(listEl) {
+      let dragIdx = null;
+      let dropIdx = null;
+      let dropAfter = false;
+      let dragItemEl = null;
+
+      function clearIndicators() {
+        listEl.querySelectorAll('.manage-item').forEach((el) => {
+          el.classList.remove('drop-above', 'drop-below', 'dragging');
+          el.style.transform = '';
+        });
+      }
+
+      listEl.querySelectorAll('[data-drag-handle]').forEach((handle) => {
+        handle.addEventListener('pointerdown', (e) => {
+          e.preventDefault();
+          dragIdx = Number(handle.dataset.dragHandle);
+          dragItemEl = handle.closest('.manage-item');
+          const startY = e.clientY;
+          if (dragItemEl) dragItemEl.classList.add('dragging');
+          handle.setPointerCapture(e.pointerId);
+
+          const onMove = (ev) => {
+            if (dragIdx === null || !dragItemEl) return;
+            dragItemEl.style.transform = `translateY(${ev.clientY - startY}px)`;
+            const items = Array.from(listEl.querySelectorAll('.manage-item'));
+            items.forEach((el) => el.classList.remove('drop-above', 'drop-below'));
+            dropIdx = null;
+            for (let i = 0; i < items.length; i++) {
+              if (i === dragIdx) continue;
+              const rect = items[i].getBoundingClientRect();
+              if (ev.clientY >= rect.top && ev.clientY <= rect.bottom) {
+                dropIdx = i;
+                dropAfter = ev.clientY > (rect.top + rect.height / 2);
+                items[i].classList.add(dropAfter ? 'drop-below' : 'drop-above');
+                break;
+              }
+            }
+          };
+
+          const onEnd = () => {
+            handle.removeEventListener('pointermove', onMove);
+            handle.removeEventListener('pointerup', onEnd);
+            handle.removeEventListener('pointercancel', onEnd);
+            const from = dragIdx;
+            const to = dropIdx;
+            const after = dropAfter;
+            clearIndicators();
+            dragIdx = null; dropIdx = null; dragItemEl = null;
+
+            if (from !== null && to !== null && from !== to) {
+              const arr = [...state.drugs];
+              const [moved] = arr.splice(from, 1);
+              let insertAt = to + (after ? 1 : 0);
+              if (from < insertAt) insertAt -= 1;
+              arr.splice(insertAt, 0, moved);
+              state.drugs = arr;
+              safeSave(STORAGE_DRUGS_KEY, state.drugs);
+              renderDrugGrid();
+              renderManageList();
+              showToast('อัปเดตลำดับยาแล้ว');
+            }
+          };
+
+          handle.addEventListener('pointermove', onMove);
+          handle.addEventListener('pointerup', onEnd);
+          handle.addEventListener('pointercancel', onEnd);
+        });
+      });
     }
 
     function loadDrugToForm(id) {
@@ -1532,6 +1767,8 @@
       if (state.drugs.length <= 1) { showToast('ต้องมียาอย่างน้อย 1 ตัว'); return; }
       state.drugs = state.drugs.filter((d) => d.id !== id);
       state.selectedDrugIds = state.selectedDrugIds.filter((x) => x !== id);
+      state.favIds = state.favIds.filter((x) => x !== id);
+      safeSave(STORAGE_FAVS_KEY, state.favIds);
       safeSave(STORAGE_DRUGS_KEY, state.drugs);
       // =========================================================================
     // 8. CSV / EXCEL PASTE IMPORT & EXPORT (100% Offline, UTF-8 Thai BOM)
@@ -1780,6 +2017,22 @@
       showToast('ล้างค่าผู้ป่วยแล้ว');
     });
 
+    document.getElementById('filter-all').addEventListener('click', () => {
+      state.drugFilter = 'all';
+      renderDrugGrid();
+    });
+    document.getElementById('filter-fav').addEventListener('click', () => {
+      state.drugFilter = 'fav';
+      renderDrugGrid();
+    });
+    document.getElementById('btn-sort-az').addEventListener('click', () => {
+      state.drugs = sortDrugsAZ(state.drugs);
+      safeSave(STORAGE_DRUGS_KEY, state.drugs);
+      renderDrugGrid();
+      renderManageList();
+      showToast('เรียงลำดับยาตาม A–Z แล้ว');
+    });
+
     document.getElementById('btn-clear-drugs').addEventListener('click', () => {
       state.selectedDrugIds = []; renderDrugGrid(); renderResult(); showToast('ล้างรายการยาที่เลือกแล้ว');
     });
@@ -1795,7 +2048,7 @@
 
     document.getElementById('btn-cancel-edit').addEventListener('click', resetDrugForm);
     document.getElementById('btn-reset-drugs').addEventListener('click', () => {
-      state.drugs = JSON.parse(JSON.stringify(DEFAULT_DRUGS));
+      state.drugs = sortDrugsAZ(JSON.parse(JSON.stringify(DEFAULT_DRUGS)));
       state.selectedDrugIds = ['para']; state.selectedStrengthIdx = {}; state.overrideWtType = {};
       safeSave(STORAGE_DRUGS_KEY, state.drugs);
       resetDrugForm(); renderAll(); showToast('คืนค่ายาเริ่มต้น 13 ตัวแล้ว');
